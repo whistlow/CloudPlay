@@ -3,3 +3,9 @@ build/
 local.properties
 .idea/
 *.iml
+ios/build/
+ios/CloudPlay.xcodeproj/
+ios/Payload/
+ios/*.ipa
+ios/build.log
+ios/CloudPlay/Info.plist

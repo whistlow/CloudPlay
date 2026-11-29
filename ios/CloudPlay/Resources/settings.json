@@ -1,0 +1,470 @@
+[
+ {
+  "title": "Quick access",
+  "items": [
+   {
+    "key": "debug_log",
+    "title": "Debug log",
+    "summary": "See what’s failing and copy it to send",
+    "type": "action"
+   },
+   {
+    "key": "floating_gear",
+    "title": "Floating menu button",
+    "type": "list",
+    "default": "always",
+    "titles": [
+     "Show, hide while playing",
+     "Always show (faded while playing)",
+     "Off"
+    ],
+    "values": [
+     "auto",
+     "always",
+     "off"
+    ],
+    "summary": "Opens the CloudPlay menu. Long-press it for these settings."
+   },
+   {
+    "key": "settings_button_pos",
+    "title": "Button position",
+    "type": "list",
+    "default": "bottom_right",
+    "titles": [
+     "Bottom right",
+     "Bottom left",
+     "Top right",
+     "Top left"
+    ],
+    "values": [
+     "bottom_right",
+     "bottom_left",
+     "top_right",
+     "top_left"
+    ]
+   },
+   {
+    "key": "help",
+    "title": "Other ways in",
+    "summary": "Tap the gear in the corner (or next to Search at the top of the Xbox page). With a controller, hold View for 1 second.",
+    "type": "info"
+   }
+  ]
+ },
+ {
+  "title": "Engine",
+  "items": [
+   {
+    "key": "engine",
+    "title": "Streaming engine",
+    "type": "list",
+    "default": "cloudplay",
+    "titles": [
+     "Better xCloud add-on (changes the Xbox site)",
+     "App engine (recommended, plain Xbox site)"
+    ],
+    "values": [
+     "betterxcloud",
+     "cloudplay"
+    ]
+   },
+   {
+    "key": "bx_info",
+    "title": "Advanced settings",
+    "summary": "Upscaling, stats, mouse and keyboard and more are in the Settings next to your profile picture. Quality settings below work with both engines.",
+    "type": "info"
+   }
+  ]
+ },
+ {
+  "title": "Stream quality",
+  "items": [
+   {
+    "key": "resolution",
+    "title": "Resolution",
+    "type": "list",
+    "default": "1080p",
+    "titles": [
+     "Auto (Xbox decides)",
+     "720p (lower data use)",
+     "1080p",
+     "1080p high quality"
+    ],
+    "values": [
+     "auto",
+     "720p",
+     "1080p",
+     "1080p_hq"
+    ]
+   },
+   {
+    "key": "codec",
+    "title": "Video codec profile",
+    "type": "list",
+    "default": "auto",
+    "titles": [
+     "Auto",
+     "H.264 High profile (sharpest)",
+     "H.264 Main profile",
+     "H.264 Baseline (lightest to decode)"
+    ],
+    "values": [
+     "auto",
+     "h264_high",
+     "h264_main",
+     "h264_baseline"
+    ]
+   },
+   {
+    "key": "max_bitrate",
+    "title": "Max bitrate",
+    "type": "list",
+    "default": "0",
+    "titles": [
+     "Unlimited",
+     "40 Mbps",
+     "30 Mbps",
+     "20 Mbps",
+     "15 Mbps",
+     "10 Mbps",
+     "8 Mbps",
+     "5 Mbps",
+     "3 Mbps"
+    ],
+    "values": [
+     "0",
+     "40000",
+     "30000",
+     "20000",
+     "15000",
+     "10000",
+     "8000",
+     "5000",
+     "3000"
+    ]
+   },
+   {
+    "key": "region",
+    "title": "Server region",
+    "type": "list",
+    "default": "auto",
+    "dynamic": "regions"
+   },
+   {
+    "key": "video_fit",
+    "title": "Screen fit",
+    "type": "list",
+    "default": "contain",
+    "titles": [
+     "Fit (black bars, no distortion)",
+     "Zoom to fill (crops edges)",
+     "Stretch to fill"
+    ],
+    "values": [
+     "contain",
+     "cover",
+     "fill"
+    ]
+   },
+   {
+    "key": "show_stats",
+    "title": "Show stream stats",
+    "summary": "Resolution, FPS, ping, bitrate, packet loss and decode time",
+    "type": "switch",
+    "default": false
+   }
+  ]
+ },
+ {
+  "title": "Remote Play",
+  "items": [
+   {
+    "key": "frame_gen",
+    "title": "Frame generation (30 to 60 fps)",
+    "type": "list",
+    "default": "motion",
+    "titles": [
+     "On (motion)",
+     "On (blend, lighter)",
+     "Off"
+    ],
+    "values": [
+     "motion",
+     "blend",
+     "off"
+    ]
+   },
+   {
+    "key": "rp_upscaler",
+    "title": "Upscaler",
+    "type": "list",
+    "default": "fsr",
+    "titles": [
+     "FSR 1.0 (upscale to screen)",
+     "Sharpen only",
+     "Off"
+    ],
+    "values": [
+     "fsr",
+     "sharpen",
+     "off"
+    ]
+   },
+   {
+    "key": "rp_sharpen",
+    "title": "Sharpness",
+    "type": "list",
+    "default": "medium",
+    "titles": [
+     "Off",
+     "Low",
+     "Medium",
+     "High"
+    ],
+    "values": [
+     "off",
+     "low",
+     "medium",
+     "high"
+    ]
+   },
+   {
+    "key": "rp_buffer",
+    "title": "Smoothness",
+    "type": "list",
+    "default": "slight",
+    "titles": [
+     "Lowest delay",
+     "Slight delay (smooth)",
+     "Smoother",
+     "Smoothest",
+     "Website default"
+    ],
+    "values": [
+     "lowest",
+     "slight",
+     "smooth",
+     "extra",
+     "auto"
+    ]
+   },
+   {
+    "key": "rp_color",
+    "title": "Color boost",
+    "type": "list",
+    "default": "off",
+    "titles": [
+     "Off",
+     "Light",
+     "Vivid"
+    ],
+    "values": [
+     "off",
+     "light",
+     "vivid"
+    ]
+   },
+   {
+    "key": "rp_resolution",
+    "title": "Resolution",
+    "type": "list",
+    "default": "auto",
+    "titles": [
+     "Auto (1080p HQ)",
+     "720p",
+     "1080p",
+     "1080p HQ"
+    ],
+    "values": [
+     "auto",
+     "720p",
+     "1080p",
+     "1080p_hq"
+    ]
+   },
+   {
+    "key": "remote_play_mode",
+    "title": "Connection",
+    "type": "list",
+    "default": "auto",
+    "titles": [
+     "Auto: fastest route, at home or away (recommended)",
+     "Standard: exactly like the Xbox website"
+    ],
+    "values": [
+     "auto",
+     "standard"
+    ]
+   }
+  ]
+ },
+ {
+  "title": "Clarity boost",
+  "items": [
+   {
+    "key": "clarity_preset",
+    "title": "Preset",
+    "type": "list",
+    "default": "off",
+    "titles": [
+     "Off",
+     "Low",
+     "Medium",
+     "High",
+     "Vivid",
+     "Custom (sliders below)"
+    ],
+    "values": [
+     "off",
+     "low",
+     "medium",
+     "high",
+     "vivid",
+     "custom"
+    ]
+   },
+   {
+    "key": "clarity_algo",
+    "title": "Algorithm",
+    "type": "list",
+    "default": "sharpen",
+    "titles": [
+     "Sharpen (crisp edges)",
+     "Unsharp mask (natural detail)"
+    ],
+    "values": [
+     "sharpen",
+     "unsharp"
+    ]
+   },
+   {
+    "key": "sharpness",
+    "title": "Sharpness",
+    "type": "number",
+    "default": 0,
+    "min": 0,
+    "max": 10,
+    "step": 1
+   },
+   {
+    "key": "saturation",
+    "title": "Saturation (%)",
+    "type": "number",
+    "default": 100,
+    "min": 50,
+    "max": 200,
+    "step": 5
+   },
+   {
+    "key": "contrast",
+    "title": "Contrast (%)",
+    "type": "number",
+    "default": 100,
+    "min": 50,
+    "max": 200,
+    "step": 5
+   },
+   {
+    "key": "brightness",
+    "title": "Brightness (%)",
+    "type": "number",
+    "default": 100,
+    "min": 50,
+    "max": 150,
+    "step": 5
+   }
+  ]
+ },
+ {
+  "title": "Controls",
+  "items": [
+   {
+    "key": "touch_mode",
+    "title": "On-screen touch controls",
+    "type": "list",
+    "default": "auto",
+    "titles": [
+     "Off",
+     "Auto (when no controller is connected)",
+     "Always during a stream"
+    ],
+    "values": [
+     "off",
+     "auto",
+     "always"
+    ]
+   },
+   {
+    "key": "touch_opacity",
+    "title": "Touch controls opacity (%)",
+    "type": "number",
+    "default": 60,
+    "min": 10,
+    "max": 100,
+    "step": 5
+   },
+   {
+    "key": "touch_size",
+    "title": "Touch controls size (%)",
+    "type": "number",
+    "default": 100,
+    "min": 50,
+    "max": 150,
+    "step": 5
+   },
+   {
+    "key": "touch_reset",
+    "title": "Reset touch layout",
+    "summary": "To move or resize buttons, use Edit touch layout in the menu during a game",
+    "type": "action"
+   }
+  ]
+ },
+ {
+  "title": "Performance",
+  "items": [
+   {
+    "key": "fast_art",
+    "title": "Faster page loading",
+    "summary": "Downloads game artwork as smaller images so pages fill in quicker",
+    "type": "switch",
+    "default": true
+   },
+   {
+    "key": "low_latency",
+    "title": "Zero-buffer mode (experimental)",
+    "summary": "Slightly quicker response, but any dropped packet shows as blocky glitches. Leave off for the smoothest picture.",
+    "type": "switch",
+    "default": false
+   }
+  ]
+ },
+ {
+  "title": "App",
+  "items": [
+   {
+    "key": "start_url",
+    "title": "Start page",
+    "type": "text",
+    "default": "https://www.xbox.com/en-us/play"
+   },
+   {
+    "key": "reset",
+    "title": "Reset settings to defaults",
+    "type": "action"
+   },
+   {
+    "key": "clear_data",
+    "title": "Sign out and clear data",
+    "summary": "Removes cookies, cache, saved logins and advanced settings",
+    "type": "action"
+   },
+   {
+    "key": "about",
+    "title": "Made by whistlow",
+    "summary": "github.com/whistlow",
+    "type": "info"
+   }
+  ]
+ }
+]

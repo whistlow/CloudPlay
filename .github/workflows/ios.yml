@@ -1,0 +1,58 @@
+name: Build iOS app
+
+# Builds an unsigned CloudPlay.ipa on GitHub's Mac machines. Sign and install it with a signing
+# service (Signulous and similar) or a sideloading tool (AltStore, SideStore, Sideloadly).
+on:
+  push:
+    branches: [ ios ]
+    paths: [ 'ios/**', '.github/workflows/ios.yml' ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Make the Xcode project
+        working-directory: ios
+        run: |
+          xcodegen generate
+          echo "----- Info.plist -----"
+          cat CloudPlay/Info.plist
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project CloudPlay.xcodeproj -scheme CloudPlay -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -n -E "error:|fatal error|\*\* BUILD" build.log | head -80; tail -40 build.log; exit 1; }
+          grep -E "warning: .*CloudPlay/" build.log | sort -u | head -40 || true
+          tail -3 build.log
+
+      - name: Package the .ipa
+        working-directory: ios
+        run: |
+          APP=build/Build/Products/Release-iphoneos/CloudPlay.app
+          ls -la "$APP"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry CloudPlay.ipa Payload
+          ls -la CloudPlay.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CloudPlay-ipa
+          path: ios/CloudPlay.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: ios/build.log

@@ -1,0 +1,65 @@
+# CloudPlay for iPhone and iPad. GitHub's Mac build turns this into an Xcode project with XcodeGen
+# (.github/workflows/ios.yml), then builds an unsigned .ipa for a signing service or sideloading tool.
+name: CloudPlay
+options:
+  bundleIdPrefix: com.whistlow
+  deploymentTarget:
+    iOS: "15.4"
+settings:
+  base:
+    MARKETING_VERSION: "7.7"
+    CURRENT_PROJECT_VERSION: "67"
+    SWIFT_VERSION: "5.0"
+targets:
+  CloudPlay:
+    type: application
+    platform: iOS
+    sources:
+      - path: CloudPlay
+        excludes:
+          - "Resources/**"
+      - path: CloudPlay/Resources
+        buildPhase: resources
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whistlow.cloudplay
+        PRODUCT_NAME: CloudPlay
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: CloudPlay/Info.plist
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+    info:
+      path: CloudPlay/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleDisplayName: CloudPlay
+        CFBundleName: CloudPlay
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIViewControllerBasedStatusBarAppearance: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        NSLocalNetworkUsageDescription: CloudPlay connects straight to your Xbox on your home network for Remote Play.
+        NSMicrophoneUsageDescription: Lets you use voice chat in games that support it.
+        ITSAppUsesNonExemptEncryption: false
+        GCSupportsGameMode: true
+        GCSupportedGameControllers:
+          - ProfileName: ExtendedGamepad
