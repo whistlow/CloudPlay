@@ -1002,6 +1002,37 @@
     return '';
   }
 
+  // How the stream fills the screen. 'balanced' meets in the middle: half of the gap is closed by
+  // zooming (edges cut a little) and half by stretching (shapes a little taller or wider).
+  function fitBox(vw, vh, ew, eh) {
+    var fit = C.videoFit || 'contain', cw = ew, ch = eh, crop = [0, 0, 1, 1];
+    if (fit === 'contain') {
+      var sc = Math.min(ew / vw, eh / vh); cw = vw * sc; ch = vh * sc;
+    } else if (fit === 'cover') {
+      var sv = Math.max(ew / vw, eh / vh), uw = ew / (vw * sv), uh = eh / (vh * sv);
+      crop = [(1 - uw) / 2, (1 - uh) / 2, uw, uh];
+    } else if (fit === 'balanced') {
+      var E = ew / eh, V = vw / vh, A = Math.sqrt(E * V);
+      if (V > E) { var kw = A / V; crop = [(1 - kw) / 2, 0, kw, 1]; }
+      else { var kh = V / A; crop = [0, (1 - kh) / 2, 1, kh]; }
+    }
+    return { cw: cw, ch: ch, crop: crop };
+  }
+  // Without the graphics pass, 'balanced' is the stretched video zoomed along one side.
+  function applyFitTransform() {
+    var want = !bxOn() && (C.videoFit || 'contain') === 'balanced';
+    document.querySelectorAll('video').forEach(function (v) {
+      var t = '';
+      if (want && v.srcObject && v.clientWidth && v.clientHeight) {
+        var vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+        var E = v.clientWidth / v.clientHeight, V = vw / vh, A = Math.sqrt(E * V);
+        t = V > E ? 'scaleX(' + (V / A).toFixed(4) + ')' : 'scaleY(' + (A / V).toFixed(4) + ')';
+      }
+      if (t) { if (v.style.getPropertyValue('transform') !== t) v.style.setProperty('transform', t, 'important'); v.dataset.cpFit = '1'; }
+      else if (v.dataset.cpFit) { v.style.removeProperty('transform'); delete v.dataset.cpFit; }
+    });
+  }
+
   function applyVideoStyle() {
     var old = document.getElementById('cp-style'); if (old) old.remove();
     var oldSvg = document.getElementById('cp-svg'); if (oldSvg) oldSvg.remove();
@@ -1016,12 +1047,15 @@
     }
     var style = document.createElement('style');
     style.id = 'cp-style';
-    style.textContent = 'video{' + (bxOn() ? '' : 'object-fit:' + (C.videoFit || 'contain') + ' !important;') +
+    var fit = C.videoFit || 'contain';
+    style.textContent = 'video{' + (bxOn() ? '' : 'object-fit:' + (fit === 'balanced' ? 'fill' : fit) + ' !important;' +
+        (fit !== 'contain' ? 'width:100% !important;height:100% !important;max-width:none !important;max-height:none !important;' : '')) +
       (filters.length ? 'filter:' + filters.join(' ') + ' !important;' : '') + '}' +
       'html,body{overscroll-behavior:none;}' +
       // the strip of Microsoft links at the bottom of pages (language, privacy, terms...)
       'footer,#uhf-footer{display:none !important}';
     (document.head || document.documentElement).appendChild(style);
+    applyFitTransform();
     if (gpu) gpu.settingsChanged = true;
   }
 
@@ -1501,14 +1535,8 @@
       var vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return;
       var ew = video.clientWidth, eh = video.clientHeight;
-      var fit = C.videoFit || 'contain', cw = ew, ch = eh;
-      crop = [0, 0, 1, 1];
-      if (fit === 'contain') {
-        var sc = Math.min(ew / vw, eh / vh); cw = vw * sc; ch = vh * sc;
-      } else if (fit === 'cover') {
-        var sv = Math.max(ew / vw, eh / vh), uw = ew / (vw * sv), uh = eh / (vh * sv);
-        crop = [(1 - uw) / 2, (1 - uh) / 2, uw, uh];
-      }
+      var fb = fitBox(vw, vh, ew, eh), cw = fb.cw, ch = fb.ch;
+      crop = fb.crop;
       var st = canvas.style;
       st.left = (video.offsetLeft + (ew - cw) / 2) + 'px';
       st.top = (video.offsetTop + (eh - ch) / 2) + 'px';
@@ -2204,13 +2232,7 @@
       var vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return;
       var ew = video.clientWidth, eh = video.clientHeight;
-      var fit = C.videoFit || 'contain', cw = ew, ch = eh, crop = [0, 0, 1, 1];
-      if (fit === 'contain') {
-        var sc = Math.min(ew / vw, eh / vh); cw = vw * sc; ch = vh * sc;
-      } else if (fit === 'cover') {
-        var sv = Math.max(ew / vw, eh / vh), uw = ew / (vw * sv), uh = eh / (vh * sv);
-        crop = [(1 - uw) / 2, (1 - uh) / 2, uw, uh];
-      }
+      var fb = fitBox(vw, vh, ew, eh), cw = fb.cw, ch = fb.ch, crop = fb.crop;
       var st = canvas.style;
       st.left = (video.offsetLeft + (ew - cw) / 2) + 'px';
       st.top = (video.offsetTop + (eh - ch) / 2) + 'px';
@@ -2292,8 +2314,9 @@
     if (gpu && (!want || gpu.video !== v || !gpu.canvas.isConnected || !!gpu.rp !== full || gpu.gl.isContextLost())) { gpu.stop(); gpu = null; }
     if (!gpu && v) { try { gpu = full ? rpGpuStart(v) : gpuStart(v); } catch (e) { cpLog('!fg-err', 'picture pipeline could not start: ' + (e && e.message)); gpu = null; gpuOk = false; applyVideoStyle(); } }
     if (gpu) gpu.layout();
+    applyFitTransform();
   }, 1000);
-  window.addEventListener('resize', function () { if (gpu) gpu.settingsChanged = true; });
+  window.addEventListener('resize', function () { if (gpu) gpu.settingsChanged = true; applyFitTransform(); });
 
   onReady(applyVideoStyle);
 
@@ -2837,7 +2860,7 @@
 
   // Remote Play settings: picture options apply instantly (display only); resolution and
   // connection apply the next time you connect to your console.
-  var FITS = [['contain', 'Fit'], ['cover', 'Zoom to fill'], ['fill', 'Stretch']];
+  var FITS = [['contain', 'Fit'], ['balanced', 'Fill, less stretch'], ['cover', 'Zoom to fill'], ['fill', 'Stretch']];
   var RP_RES = [['auto', 'Auto (1080p HQ)'], ['720p', '720p'], ['1080p', '1080p'], ['1080p_hq', '1080p HQ']];
   function nextOf(list, cur) {
     var i = list.findIndex(function (x) { return x[0] === cur; });
@@ -2975,6 +2998,10 @@
     var preset = (CLARITY.filter(function (c) { return c[0] === (C.clarityPreset || 'off'); })[0] || CLARITY[0])[1];
     var items = [
       closeItem(),
+      { label: 'Screen fit', sub: 'Tap to change: black bars, fill, zoom or stretch', detail: nameOf(FITS, C.videoFit || 'contain'), go: function () {
+        var n = nextOf(FITS, C.videoFit || 'contain');
+        C.videoFit = n[0]; savePref('video_fit', n[0]); applyVideoStyle(); render('main', focusIdx);
+      } },
       { label: 'Advanced settings', sub: 'Stream quality, picture, audio, controller, touch', go: function () { render('advanced'); } },
       { label: 'Location', sub: 'The country Xbox sees when you sign in', detail: locationName(), go: function () { render('region'); } },
       { label: 'Server region', sub: 'Which Xbox data center runs your cloud games', detail: regionName(C.region), go: function () { render('region'); } },
@@ -3084,7 +3111,7 @@
       choice('Server region', 'region', 'region', regionOpts(), { sub: lastStreaming ? NEXT : 'Applies when you close this menu', reconnect: true, live: function () { regionChanged = true; } }),
       { header: 'Picture (changes instantly)' },
       choice('Frame generation', 'frame_gen', 'frameGen', FG_OPTS, { sub: FG_SUB, live: function () { applyVideoStyle(); } }),
-      choice('Screen fit', 'video_fit', 'videoFit', [['contain', 'Fit'], ['cover', 'Zoom to fill'], ['fill', 'Stretch']], { live: function () { applyVideoStyle(); } }),
+      choice('Screen fit', 'video_fit', 'videoFit', FITS, { sub: 'Fill, less stretch: a little zoom and a little stretch instead of a lot of one', live: function () { applyVideoStyle(); } }),
       stepper('Sharpness', 'sharpness', 'sharpness', 0, 10, 1, '', { fmt: function (v) { return v ? String(v) : 'Off'; }, live: livePicture }),
       choice('Sharpen style', 'clarity_algo', 'clarityAlgo', [['sharpen', 'Crisp'], ['unsharp', 'Natural']], { live: livePicture }),
       stepper('Saturation', 'saturation', 'saturation', 50, 150, 5, '%', { def: 100, live: livePicture }),

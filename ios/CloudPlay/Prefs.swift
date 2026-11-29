@@ -175,7 +175,7 @@ enum Prefs {
     /// The settings line in the debug report, in the Android report's order.
     static var reportLine: String {
         let keys = ["engine", "frame_gen", "remote_play_mode", "rp_resolution", "rp_upscaler", "rp_buffer",
-                    "resolution", "codec", "max_bitrate", "region", "low_latency", "floating_gear"]
+                    "resolution", "codec", "max_bitrate", "region", "low_latency", "video_fit", "floating_gear"]
         return keys.map { k -> String in
             if let d = defaults[k], d.0 == .bool { return k + "=" + (bool(k) ? "true" : "false") }
             return k + "=" + string(k)
