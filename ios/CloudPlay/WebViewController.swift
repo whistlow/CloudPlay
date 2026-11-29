@@ -27,6 +27,12 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private var lastSize = CGSize.zero
     private var warnedLowPower = false
     private var lastLowPower: Bool?
+    // Black-screen recovery
+    private var loadWatch: DispatchWorkItem?
+    private var loadTries = 0
+    private var pageCommitted = false
+    private var reloadWhenBack = false
+    private var lastRecovery = Date.distantPast
 
     override var prefersStatusBarHidden: Bool { return true }
     override var prefersHomeIndicatorAutoHidden: Bool { return true }
@@ -106,8 +112,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         if b.size != lastSize {
             // On iPhone Duo this is folding or unfolding; the game keeps running and the page re-fits.
             if lastSize != .zero {
-                DebugLog.add("screen", "now \(Int(b.width))x\(Int(b.height)) points, page \(Int(webView.frame.width))x\(Int(webView.frame.height))" +
-                    (traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular ? " (large screen)" : ""))
+                let large = traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular
+                DebugLog.add("screen", "now \(Int(b.width))x\(Int(b.height)) points, page \(Int(webView.frame.width))x\(Int(webView.frame.height))" + (large ? " (large screen)" : ""))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.checkPage("the screen changed") }
             }
             lastSize = b.size
         }
@@ -372,12 +379,102 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     // MARK: - App in the background
 
     @objc private func appBackground() {
-        run("window.__cpBackground && __cpBackground(true)")
+        webView.evaluateJavaScript("!!(window.__cpBackground && (__cpBackground(true), true))") { result, _ in
+            // The page logs this itself; only log here when it can't.
+            if (result as? Bool) != true { DebugLog.add("app", "went to the background (page not running)") }
+        }
     }
 
     @objc private func appForeground() {
-        run("window.__cpBackground && __cpBackground(false)")
+        if reloadWhenBack {
+            reloadWhenBack = false
+            DebugLog.add("!app", "iOS closed the page while the app was away, loading it again")
+            reloadPage()
+            return
+        }
+        webView.evaluateJavaScript("!!(window.__cpBackground && (__cpBackground(false), true))") { result, _ in
+            if (result as? Bool) != true { DebugLog.add("app", "back on screen (page not running)") }
+        }
         run("window.__cpApplyCfg && __cpApplyCfg(" + Prefs.json(Prefs.config(startUrl: startURL)) + ")")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.checkPage("coming back") }
+    }
+
+    // MARK: - Black-screen recovery
+
+    private var inBackground: Bool {
+        return view.window?.windowScene?.activationState == .background
+    }
+
+    /// Loads the page again: the current page if there is one, otherwise the start page.
+    private func reloadPage() {
+        lastRecovery = Date()
+        if webView.url == nil || webView.url?.absoluteString == "about:blank" { loadStart() } else { webView.reload() }
+    }
+
+    /// Makes sure the page is alive and showing something. If it doesn't answer, or it finished loading
+    /// with nothing on it, load it again (at most once every 30 seconds so it can't loop).
+    private func checkPage(_ why: String) {
+        guard !inBackground else { return }
+        if webView.url == nil {
+            DebugLog.add("!page", "no page after " + why + ", loading Xbox again")
+            lastRecovery = Date()
+            loadStart()
+            return
+        }
+        if webView.isLoading { return }
+        var answered = false
+        webView.evaluateJavaScript("document.readyState + '|' + (document.body ? document.body.childElementCount : -1)") { [weak self] result, error in
+            answered = true
+            guard let self = self else { return }
+            let state = result as? String ?? ""
+            if let error = error {
+                self.recover("page was blank after " + why + " (" + (error as NSError).localizedDescription + ")")
+            } else if state == "complete|0" || state == "complete|-1" {
+                self.recover("page was blank after " + why)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if !answered { self?.recover("page not responding after " + why) }
+        }
+    }
+
+    private func recover(_ why: String) {
+        guard Date().timeIntervalSince(lastRecovery) > 30 else {
+            DebugLog.add("!page", why + " (just reloaded, waiting)")
+            return
+        }
+        DebugLog.add("!page", why + ", reloading")
+        reloadPage()
+    }
+
+    /// If Xbox doesn't answer at all, try again instead of sitting on a black screen.
+    private func watchLoad() {
+        loadWatch?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self, !self.pageCommitted else { return }
+            if self.inBackground { self.reloadWhenBack = true; return }
+            self.loadTries += 1
+            let host = self.webView.url?.host ?? "Xbox"
+            if self.loadTries <= 2 {
+                DebugLog.add("!load", host + " didn't answer in 20 seconds, trying again (\(self.loadTries) of 2)")
+                self.webView.stopLoading()
+                self.lastRecovery = Date()
+                if let url = self.webView.url, url.absoluteString != "about:blank" { self.webView.load(URLRequest(url: url)) } else { self.loadStart() }
+            } else {
+                DebugLog.add("!load", host + " still isn't answering")
+                self.loadTries = 0
+                self.showLoadProblem("Xbox isn't answering. Check your internet connection and try again.")
+            }
+        }
+        loadWatch = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: item)
+    }
+
+    private func showLoadProblem(_ message: String) {
+        let alert = UIAlertController(title: "Couldn't open Xbox", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Try again", style: .default) { [weak self] _ in self?.loadStart() })
+        alert.addAction(UIAlertAction(title: "Debug log", style: .default) { [weak self] _ in self?.showDebug() })
+        if presentedViewController == nil { present(alert, animated: true) }
     }
 
     // MARK: - Navigation
@@ -397,25 +494,48 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if let url = webView.url { DebugLog.add("load", "page started " + (url.host ?? "") + url.path) }
+        pageCommitted = false
+        watchLoad()
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let host = webView.url?.host { DebugLog.add("load", "sent on to " + host) }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        pageCommitted = true
+        loadWatch?.cancel()
+        loadTries = 0
+        if let url = webView.url { DebugLog.add("load", "page arrived " + (url.host ?? "") + url.path) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let url = webView.url { DebugLog.add("load", "page finished " + (url.host ?? "") + url.path) }
     }
 
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        if e.code == NSURLErrorCancelled { return }
+        DebugLog.add("!load", "page stopped loading: " + e.localizedDescription)
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError
         if e.code == NSURLErrorCancelled { return }
+        loadWatch?.cancel()
         DebugLog.add("!load", "couldn't open the page: " + e.localizedDescription)
-        let alert = UIAlertController(title: "Couldn't open Xbox", message: e.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Try again", style: .default) { [weak self] _ in self?.loadStart() })
-        alert.addAction(UIAlertAction(title: "Debug log", style: .default) { [weak self] _ in self?.showDebug() })
-        if presentedViewController == nil { present(alert, animated: true) }
+        showLoadProblem(e.localizedDescription)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // iOS often closes a web page while its app is in the background. Reloading then can fail,
+        // which left a black screen, so wait until the app is back on screen.
+        if inBackground {
+            reloadWhenBack = true
+            return
+        }
         DebugLog.add("!app", "the page stopped (out of memory?), reloading")
-        webView.reload()
+        reloadPage()
     }
 
     // Links that open a new window open here instead.

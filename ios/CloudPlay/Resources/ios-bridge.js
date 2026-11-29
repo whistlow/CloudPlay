@@ -5,6 +5,18 @@
 (function () {
   if (window.top !== window || window.CloudPlayNative) return;
   if (!/(^|\.)xbox\.com$/.test(location.hostname)) return;
+  // Xbox only lets iPhones play from a Home Screen web app ("Add to Home Screen to play").
+  // This app is the same kind of full-screen web view, so tell the page that's where it is.
+  try { Object.defineProperty(window.navigator, 'standalone', { get: function () { return true; }, configurable: true }); } catch (e) {}
+  try {
+    var mm = window.matchMedia;
+    if (mm) window.matchMedia = function (q) {
+      var r = mm.call(window, q);
+      var m = /display-mode\s*:\s*(standalone|browser)/i.exec(String(q));
+      if (m) { try { Object.defineProperty(r, 'matches', { value: m[1].toLowerCase() === 'standalone', configurable: true }); } catch (e) {} }
+      return r;
+    };
+  } catch (e) {}
   function post(m) {
     try { window.webkit.messageHandlers.cp.postMessage(m); } catch (e) {}
   }
