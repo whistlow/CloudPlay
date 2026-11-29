@@ -87,9 +87,18 @@ enum DebugLog {
     static func report() -> String {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = (info["CFBundleShortVersionString"] as? String ?? "?") + " (" + (info["CFBundleVersion"] as? String ?? "?") + ")"
-        let screen = UIScreen.main
-        let size = screen.bounds.size
-        let px = "\(Int(size.width * screen.scale))x\(Int(size.height * screen.scale)) @ \(Int(screen.scale))x, \(screen.maximumFramesPerSecond) Hz"
+        // The screen the app is on (on iPhone Duo: the inner or the outer screen).
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        var px = "unknown"
+        if let screen = scene?.screen {
+            let size = screen.bounds.size
+            px = "\(Int(size.width * screen.scale))x\(Int(size.height * screen.scale)) @ \(Int(screen.scale))x, \(screen.maximumFramesPerSecond) Hz"
+        }
+        if let w = scene?.windows.first {
+            let i = w.safeAreaInsets
+            px += ", app \(Int(w.bounds.width))x\(Int(w.bounds.height)) pt, safe area L\(Int(i.left)) R\(Int(i.right)) T\(Int(i.top)) B\(Int(i.bottom))"
+        }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { px += ", Low Power Mode on (30 fps)" }
         let os = UIDevice.current.systemName + " " + UIDevice.current.systemVersion
         var body = "", net = "", problem = ""
         Self.queue.sync {

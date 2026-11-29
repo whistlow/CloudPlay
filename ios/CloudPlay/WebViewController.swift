@@ -24,6 +24,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private var viewHeldFor: TimeInterval = 0
     private var viewHandled = false
     private var refreshQueued = false
+    private var lastSize = CGSize.zero
+    private var warnedLowPower = false
+    private var lastLowPower: Bool?
 
     override var prefersStatusBarHidden: Bool { return true }
     override var prefersHomeIndicatorAutoHidden: Bool { return true }
@@ -55,7 +58,6 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         config.userContentController.add(WeakMessageHandler(self), name: "cp")
 
         webView = WKWebView(frame: view.bounds, configuration: config)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
@@ -75,8 +77,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         loadStart()
         startControllerWatch()
 
-        NotificationCenter.default.addObserver(self, selector: #selector(appBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(appForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appBackground), name: UIScene.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appForeground), name: UIScene.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(heatChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -84,10 +88,29 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         UIApplication.shared.isIdleTimerDisabled = true
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        powerChanged()
     }
 
+    /// The page goes inside the safe area at the sides and top, so nothing sits under the Dynamic
+    /// Island or notch (a 16:9 game still uses the full height). The bottom stays full height: the
+    /// home indicator hides while playing. "Use the area around the camera" turns this off.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let b = view.bounds
+        if Prefs.bool("edge_to_edge") {
+            webView.frame = b
+        } else {
+            let i = view.safeAreaInsets
+            webView.frame = CGRect(x: i.left, y: i.top, width: max(0, b.width - i.left - i.right), height: max(0, b.height - i.top))
+        }
+        if b.size != lastSize {
+            // On iPhone Duo this is folding or unfolding; the game keeps running and the page re-fits.
+            if lastSize != .zero {
+                DebugLog.add("screen", "now \(Int(b.width))x\(Int(b.height)) points, page \(Int(webView.frame.width))x\(Int(webView.frame.height))" +
+                    (traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular ? " (large screen)" : ""))
+            }
+            lastSize = b.size
+        }
         layoutGear()
     }
 
@@ -291,6 +314,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         guard changed else { return }
         installScripts()
         updateGear()
+        view.setNeedsLayout()
         if streaming {
             // Don't drop the game: apply what can change live, the rest applies next time.
             run("window.__cpApplyCfg && __cpApplyCfg(" + Prefs.json(Prefs.config(startUrl: startURL)) + ")")
@@ -306,6 +330,43 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             DebugLog.add("app", "signed out and cleared data")
             self?.loadStart()
         }
+    }
+
+    // MARK: - Power and heat
+
+    /// In Low Power Mode iOS runs web pages at 30 frames a second, so frame generation can't make 60.
+    @objc private func powerChanged() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let low = ProcessInfo.processInfo.isLowPowerModeEnabled
+            if low == self.lastLowPower { return }
+            let first = self.lastLowPower == nil
+            self.lastLowPower = low
+            if first && !low { return }
+            DebugLog.add(low ? "!power" : "power", low ? "Low Power Mode is on: iOS limits the page to 30 fps, so frame generation can't reach 60" : "Low Power Mode is off")
+            if !low { self.warnedLowPower = false }
+            if low && !self.warnedLowPower && self.presentedViewController == nil && self.view.window != nil {
+                self.warnedLowPower = true
+                let alert = UIAlertController(title: "Low Power Mode is on",
+                                              message: "iOS limits web pages to 30 frames a second in Low Power Mode, so games can't run at 60 and frame generation can't help. Turn it off in Settings > Battery for smooth play.",
+                                              preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+                self.present(alert, animated: true)
+            }
+        }
+    }
+
+    @objc private func heatChanged() {
+        let state = ProcessInfo.processInfo.thermalState
+        let name: String
+        switch state {
+        case .nominal: name = "normal"
+        case .fair: name = "warm"
+        case .serious: name = "hot: iOS may slow the phone down"
+        case .critical: name = "very hot: iOS is slowing the phone down"
+        @unknown default: name = "unknown"
+        }
+        DebugLog.add(state == .serious || state == .critical ? "!heat" : "heat", "phone is " + name)
     }
 
     // MARK: - App in the background

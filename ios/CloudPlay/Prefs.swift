@@ -43,6 +43,7 @@ enum Prefs {
         "invert_y": (.bool, false),
         "floating_gear": (.string, "always"),
         "settings_button_pos": (.string, "bottom_right"),
+        "edge_to_edge": (.bool, false),
         "start_url": (.string, "https://www.xbox.com/en-us/play")
     ]
 

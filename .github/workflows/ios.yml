@@ -13,14 +13,24 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # iPhone Duo only uses its full inner and outer screens for apps built with the iOS 27.1 SDK or later.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
       - name: Tools
         run: |
+          sw_vers
+          ls -d /Applications/Xcode*.app || true
+          # Newest installed Xcode 27 (27.1 or later is needed for iPhone Duo).
+          X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
           xcodebuild -version
-          brew install xcodegen
+          xcodebuild -showsdks | grep -i iphoneos
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iPhone SDK: $SDK"
+          case "$SDK" in 27.0*) echo "::warning::iOS SDK $SDK: iPhone Duo needs 27.1 or later for edge-to-edge";; esac
+          brew install xcodegen || brew upgrade xcodegen || true
 
       - name: Make the Xcode project
         working-directory: ios
@@ -48,6 +58,11 @@ jobs:
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
           zip -qry CloudPlay.ipa Payload
           ls -la CloudPlay.ipa
+          echo "----- built app -----"
+          for k in DTSDKName DTPlatformVersion DTXcode MinimumOSVersion CFBundleVersion; do
+            echo "$k: $(/usr/libexec/PlistBuddy -c "Print :$k" "$APP/Info.plist" 2>/dev/null)"
+          done
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest" "$APP/Info.plist"
 
       - uses: actions/upload-artifact@v4
         with:

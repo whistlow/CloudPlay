@@ -421,6 +421,18 @@
   ]
  },
  {
+  "title": "Screen",
+  "items": [
+   {
+    "key": "edge_to_edge",
+    "title": "Use the area around the camera",
+    "summary": "Stretch the page under the Dynamic Island or notch. Off keeps buttons and the picture clear of it.",
+    "type": "switch",
+    "default": false
+   }
+  ]
+ },
+ {
   "title": "Performance",
   "items": [
    {
