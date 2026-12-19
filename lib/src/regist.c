@@ -26,8 +26,9 @@ typedef uint32_t in_addr_t;
 #define REGIST_PORT 9295
 
 #define SEARCH_REQUEST_SLEEP_MS 100
-#define REGIST_SEARCH_TIMEOUT_MS 3000
-#define REGIST_REPONSE_TIMEOUT_MS 3000
+// RemotePlay5: was 3000 for both, too short for a console that is busy or reached through a relay
+#define REGIST_SEARCH_TIMEOUT_MS 5000
+#define REGIST_REPONSE_TIMEOUT_MS 10000
 
 static void *regist_thread_func(void *user);
 static ChiakiErrorCode regist_search(ChiakiRegist *regist, struct addrinfo *addrinfos, struct sockaddr *recv_addr, socklen_t *recv_addr_size);

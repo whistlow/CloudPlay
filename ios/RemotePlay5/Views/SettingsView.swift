@@ -43,7 +43,7 @@ struct SettingsView: View {
     private func quality(_ title: String, _ q: Binding<Quality>, note: String?) -> some View {
         Section {
             Picker("Resolution", selection: q.height) {
-                ForEach([360, 540, 720, 1080], id: \.self) { Text("\($0)p").tag($0) }
+                ForEach([360, 540, 720, 1080], id: \.self) { Text(verbatim: "\($0)p").tag($0) }
             }
             Picker("Smoothness", selection: q.fps) {
                 Text("30 fps").tag(30)

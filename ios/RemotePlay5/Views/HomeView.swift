@@ -48,7 +48,7 @@ struct HomeView: View {
                     if let c = model.console {
                         if wide {
                             HStack(alignment: .center, spacing: 44) {
-                                status(c).frame(maxWidth: .infinity)
+                                status(c, low: g.size.height < 420).frame(maxWidth: .infinity)
                                 actions(c).frame(maxWidth: .infinity)
                             }
                         } else {
@@ -74,7 +74,8 @@ struct HomeView: View {
         }
     }
 
-    private func status(_ c: Console) -> some View {
+    /// low: a phone on its side, where a big picture would push the words off the screen
+    private func status(_ c: Console, low: Bool = false) -> some View {
         let line: String
         switch model.reach {
         case .looking: line = "Looking for it"
@@ -82,7 +83,7 @@ struct HomeView: View {
         case .found(let r): line = r.resting ? "In rest mode" : r.away ? "Ready, away from home" : "Ready, on your home network"
         }
         return VStack(alignment: .leading, spacing: 4) {
-            LinkPicture(link: link).frame(height: 170).padding(.bottom, 14)
+            LinkPicture(link: link).frame(height: low ? 110 : 170).padding(.bottom, low ? 4 : 14)
             Text(c.name).font(.largeTitle.weight(.semibold)).foregroundStyle(Ink.text).accessibilityAddTraits(.isHeader)
             Text(line).font(.title3).foregroundStyle(LinkPicture.color(link))
             if let game = model.route?.game, !game.isEmpty { Text("Running \(game)").quiet() }

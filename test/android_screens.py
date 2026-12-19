@@ -81,7 +81,12 @@ adb("shell", "am", "start", "-W", "-n", APP + "/.MainActivity")
 see("Add your PS5")
 see("PS5-123", 30)
 shot("01-find")
-tap("PS5-123")
+# Not by tapping it: the emulator also passes UDP, but not TCP, to this computer at 10.0.2.3.
+tap("Or type its address")
+adb("shell", "input", "text", "10.0.2.2")
+adb("shell", "input", "keyevent", "111")  # puts the keyboard away
+time.sleep(1)
+tap("Use this address")
 see("It doesn't use PSN")
 shot("02-pair")
 tap("Pair")

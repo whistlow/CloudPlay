@@ -791,7 +791,8 @@ static void pair_log(ChiakiLogLevel level, const char *msg, void *user)
 	Rp5Pair *p = user;
 	const char *hex = strstr(msg, "0x8");
 	chiaki_mutex_lock(&p->mutex);
-	if(level == CHIAKI_LOG_ERROR)
+	// "eventually failed" only sums up the message before it.
+	if(level == CHIAKI_LOG_ERROR && !strstr(msg, "eventually failed"))
 		snprintf(p->last_error, sizeof(p->last_error), "%s", msg);
 	if(hex && strstr(msg, "eason"))
 		p->reason = (uint32_t)strtoul(hex, NULL, 16);
@@ -907,20 +908,28 @@ static void *pair_thread(void *user)
 	info.pin = pin;
 
 	pair_set(p, "register", NULL, NULL);
-	ChiakiRegist regist;
-	if(chiaki_regist_start(&regist, &p->log, &info, pair_regist_cb, p) != CHIAKI_ERR_SUCCESS)
+	bool over;
+	// An attempt that the console did not refuse, but that got lost on the way, does not use up the PIN.
+	for(int attempt = 0;; attempt++)
 	{
-		pair_set(p, "failed", "unknown", "could not start");
-		goto done;
+		ChiakiRegist regist;
+		p->regist_over = false;
+		if(chiaki_regist_start(&regist, &p->log, &info, pair_regist_cb, p) != CHIAKI_ERR_SUCCESS)
+		{
+			pair_set(p, "failed", "unknown", "could not start");
+			goto done;
+		}
+		chiaki_mutex_lock(&p->mutex);
+		while(!p->regist_over && !p->stop)
+			chiaki_cond_wait(&p->cond, &p->mutex);
+		over = p->regist_over;
+		chiaki_mutex_unlock(&p->mutex);
+		if(!over)
+			chiaki_regist_stop(&regist);
+		chiaki_regist_fini(&regist);
+		if(!over || p->regist_ok || p->reason || attempt || !pair_sleep(p, 1000))
+			break;
 	}
-	chiaki_mutex_lock(&p->mutex);
-	while(!p->regist_over && !p->stop)
-		chiaki_cond_wait(&p->cond, &p->mutex);
-	bool over = p->regist_over;
-	chiaki_mutex_unlock(&p->mutex);
-	if(!over)
-		chiaki_regist_stop(&regist);
-	chiaki_regist_fini(&regist);
 
 	if(p->regist_ok)
 	{
@@ -964,7 +973,7 @@ static void *pair_thread(void *user)
 	if(!code)
 		code = reason == CHIAKI_RP_APPLICATION_REASON_INVALID_PSN_ID ? "account"
 			: reason == CHIAKI_RP_APPLICATION_REASON_REGIST_FAILED ? "pin"
-			: strstr(detail, "search") || strstr(detail, "response") ? "no-answer"
+			: strstr(detail, "search") || strstr(detail, "response") || strstr(detail, "connect") ? "no-answer"
 			: "refused";
 	if(reason)
 		snprintf(detail, sizeof(detail), "0x%08x", reason);

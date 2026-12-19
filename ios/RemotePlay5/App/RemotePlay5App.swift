@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         chiaki_session_bridge_init()
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         return true
     }
 
@@ -44,7 +45,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     static func turn() {
         DispatchQueue.main.async {
             for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-                let mask: UIInterfaceOrientationMask = streaming && !isBig(scene.windows.first) ? .landscape : .all
+                let big = isBig(scene.windows.first)
+                // Back from a stream, a phone that is not held sideways goes upright again by itself.
+                let mask: UIInterfaceOrientationMask = big ? .all : streaming ? .landscape
+                    : UIDevice.current.orientation.isLandscape ? .all : .portrait
                 for window in scene.windows {
                     var vc = window.rootViewController
                     while let v = vc {

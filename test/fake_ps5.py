@@ -145,6 +145,10 @@ def session_server(ip, c):
             if c.a.hang and head.startswith(b"GET"):
                 return time.sleep(3600)  # keeps the app on its connecting screen
             if head.startswith(b"POST") and b"/rgst" in head.split(b"\r\n")[0]:
+                time.sleep(c.a.slow)
+                c.a.drop -= 1
+                if c.a.drop >= 0:
+                    return
                 st, hd, out = c.regist(body)
             else:  # a stream: not something a stand-in can do
                 st, hd, out = 403, {"RP-Application-Reason": "80108b10"}, b""
@@ -230,6 +234,8 @@ def parser():
     p.add_argument("--ip6-first", action="store_true")
     p.add_argument("--locked", action="store_true")
     p.add_argument("--old-page", action="store_true")
+    p.add_argument("--slow", type=float, default=0, help="seconds to think about a pairing request")
+    p.add_argument("--drop", type=int, default=0, help="leave this many pairing requests without an answer")
     p.add_argument("--hang", action="store_true", help="never answer a session request")
     p.add_argument("--no-search", action="store_true")
     p.add_argument("--no-session", action="store_true")

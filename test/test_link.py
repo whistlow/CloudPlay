@@ -105,6 +105,10 @@ check("pairing with a PIN from the console", r == GOOD, r)
 check("pairing is quick", t < 4, t)
 r, t = run("pair", ps5("--ts", "none"), "0123 4567", KEY)
 check("pairing with a typed PIN and a hex account ID", r == GOOD, r)
+r, t = run("pair", ps5("--slow", "5"))
+check("pairing with a slow console", r == GOOD, r)
+r, t = run("pair", ps5("--drop", "1"))
+check("pairing again by itself when an answer gets lost", r == GOOD, r)
 
 
 def pair_fails(name, code, ip, pin="", account="", detail=None):
@@ -125,6 +129,7 @@ pair_fails("page with a password", "page-locked", ps5("--locked"))
 pair_fails("page too old to pair", "page-old", ps5("--old-page"))
 pair_fails("no page at all", "no-page", ps5("--ts", "none"))
 pair_fails("Remote Play not answering", "no-answer", ps5("--no-session", "--ts", "none"), "01234567", KEY)
+pair_fails("answers keep getting lost", "no-answer", ps5("--drop", "9"))
 pair_fails("refused for another reason", "refused", ps5("--refuse", "80108b11"), detail="0x80108b11")
 for ms in ("50", "300", "900"):
     r, t = run("pair", ps5("--no-session"), "", "", ms)

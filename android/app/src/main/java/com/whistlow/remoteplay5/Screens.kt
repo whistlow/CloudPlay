@@ -45,7 +45,7 @@ fun HomeScreen(vm: MainViewModel, play: () -> Unit) = BoxWithConstraints(Modifie
             FindConsole(vm, wide)
         } else if (wide) {
             Row(Modifier.fillMaxWidth().heightIn(min = (this@BoxWithConstraints.maxHeight - 72.dp).coerceAtLeast(0.dp)), Arrangement.spacedBy(40.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Status(vm, c) }
+                Column(Modifier.weight(1f)) { Status(vm, c, this@BoxWithConstraints.maxHeight < 420.dp) }
                 Column(Modifier.weight(1f)) { Actions(vm, c, play) }
             }
         } else {
@@ -58,7 +58,7 @@ fun HomeScreen(vm: MainViewModel, play: () -> Unit) = BoxWithConstraints(Modifie
 }
 
 @Composable
-private fun Status(vm: MainViewModel, c: Console) {
+private fun Status(vm: MainViewModel, c: Console, low: Boolean = false) {
     val reach = vm.reach
     val route = (reach as? Reach.Found)?.route
     val (link, line) = when {
@@ -67,7 +67,7 @@ private fun Status(vm: MainViewModel, c: Console) {
         route.away -> Link.Far to "Ready, away from home"
         else -> Link.Near to "Ready, on your home network"
     }
-    LinkPicture(link, Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = "" })
+    LinkPicture(link, Modifier.fillMaxWidth().height(if (low) 110.dp else 170.dp).semantics { contentDescription = "" })
     Title(c.name, Modifier.padding(top = 18.dp))
     Text(line, Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = when (link) { Link.Near -> Ink.near; Link.Far -> Ink.far; Link.Lost -> Ink.lost; Link.Looking -> Ink.dim }, fontSize = 17.sp)

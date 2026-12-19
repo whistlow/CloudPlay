@@ -71,7 +71,6 @@ jobs:
           xcodebuild -project RemotePlay5.xcodeproj -scheme RemotePlay5 -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing > sim.log 2>&1 || { grep -nE "error:" sim.log | sort -u | head -60; exit 1; }
-          xcrun simctl help ui | head -40 || true
           grep -rliE "fold|posture|hinge" "$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/" --include=*.h | head || true
           mkdir -p ../small
           try() { # name, device type
@@ -90,7 +89,8 @@ jobs:
           FAIL=0
           try duo iPhone-Duo || FAIL=1
           try iphone iPhone-18-Pro || FAIL=1
-          try wide "$(xcrun simctl list devicetypes | grep -oE 'SimDeviceType[.]iPad-mini[^)]*' | tail -1 | cut -d. -f2)" || FAIL=1
+          IPAD=$(xcrun simctl list devicetypes | grep -oE 'SimDeviceType[.]iPad-mini-A[^)]*' | tail -1 | cut -d. -f2)
+          try wide "$IPAD" || FAIL=1
           exit $FAIL
 
       - uses: actions/upload-artifact@v4
