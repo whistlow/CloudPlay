@@ -1,78 +1,17 @@
-name: RemotePlay5
+name: RemotePlay5 for iPhone
 
-# Builds the Android and iPhone apps, tries both against a stand-in PS5, and saves pictures of that
-# to dist/ in this branch. With [dist] in the commit message it saves the apps there too.
+# Builds the app, tries it against a stand-in PS5, and saves pictures of that to dist/ in this branch.
+# With [dist] in the commit message it saves the app there too.
 on:
   push:
     branches: [ remoteplay ]
-    paths-ignore: [ 'dist/**', '**.md' ]
+    paths-ignore: [ 'dist/**', '**.md', 'android/**', '.github/workflows/remoteplay5-android.yml', 'test/android_screens.py' ]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - uses: android-actions/setup-android@v3
-      - name: Tools
-        run: |
-          yes | sdkmanager --install "ndk;28.2.13676358" "cmake;3.30.4" "build-tools;35.0.0" "platforms;android-35" > /dev/null
-          sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler imagemagick > /dev/null
-          pip3 install -q --break-system-packages 'protobuf>=5,<6' 'grpcio-tools>=1.60' cryptography
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
-
-      - name: Build the APK
-        working-directory: android
-        run: |
-          gradle assembleRelease --console=plain > build.log 2>&1 || { grep -nE "^e: |error:|FAILED|What went wrong" -A6 build.log | head -150; exit 1; }
-          grep -nE "^w: .*(whistlow|metallic)" build.log | head -30 || true
-          mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk ../out/RemotePlay5.apk
-          ls -la ../out
-          $ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner verify --print-certs ../out/RemotePlay5.apk
-          $ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2 dump badging ../out/RemotePlay5.apk | head -20
-
-      - uses: actions/upload-artifact@v4
-        with: { name: apk, path: out/RemotePlay5.apk }
-
-      - name: Build for the emulator
-        working-directory: android
-        run: gradle assembleRelease -Pabis=x86_64 --console=plain -q
-
-      - name: Set up the emulator and the stand-in network
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo ip addr add 100.64.0.5/32 dev lo
-
-      - name: Try it on an emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7
-          disable-animations: true
-          script: |
-            adb install android/app/build/outputs/apk/release/app-release.apk
-            python3 test/android_screens.py shots
-
-      - name: Shrink the pictures
-        if: always()
-        run: mkdir -p small && for f in shots/*.png; do [ -e "$f" ] && convert "$f" -resize 'x1200>' -quality 82 "small/android-$(basename "$f" .png).jpg"; done; ls small
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots-android, path: small, if-no-files-found: ignore }
-
   ios:
     # An iPhone Duo only gives its whole screens to apps built with the iOS 27.1 SDK or later.
     runs-on: xcode-27
@@ -160,7 +99,7 @@ jobs:
         with: { name: shots-ios, path: small, if-no-files-found: ignore }
 
   save:
-    needs: [ android, ios ]
+    needs: ios
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
@@ -171,9 +110,9 @@ jobs:
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          rm -rf dist/screens && mkdir -p dist/screens
+          mkdir -p dist/screens && rm -f dist/screens/iphone-* dist/screens/duo-*
           cp got/shots-*/*.jpg dist/screens/ 2>/dev/null || true
-          if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/apk/*.apk got/ipa/*.ipa dist/; fi
+          if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/ipa/*.ipa dist/; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f dist

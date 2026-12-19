@@ -1,5 +1,5 @@
 # RemotePlay5 for iPhone and iPad. XcodeGen makes the Xcode project from this, see
-# .github/workflows/remoteplay5.yml. The C library has to be built first.
+# .github/workflows/remoteplay5-ios.yml. The C library has to be built first.
 name: RemotePlay5
 options:
   bundleIdPrefix: com.whistlow

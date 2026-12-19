@@ -29,7 +29,7 @@ Sony sign-in.
 | `android/` | The Android app. Its own screens are in `com.whistlow.remoteplay5` |
 | `ios/` | The iPhone app. `project.yml` makes the Xcode project |
 | `test/` | A stand-in PS5, and tests that use it |
-| `.github/workflows/remoteplay5.yml` | Builds and tries both apps |
+| `.github/workflows/` | Builds and tries both apps |
 
 The Android signing key, `android/app/sideload.p12`, is public like everything else here. It is there so that a new
 build installs over the old one, and says nothing about who made an APK.

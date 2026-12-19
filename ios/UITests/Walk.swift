@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 // Walks through the app in a simulator with stand-in PS5s on the Mac, and takes pictures. 127.0.0.1 plays the
-// home network and 100.64.0.5, an alias of lo0, plays Tailscale. See .github/workflows/remoteplay5.yml.
+// home network and 100.64.0.5, an alias of lo0, plays Tailscale. See .github/workflows/remoteplay5-ios.yml.
 
 import XCTest
 
