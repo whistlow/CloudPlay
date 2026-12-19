@@ -33,7 +33,7 @@ jobs:
       - name: Build the APK
         working-directory: android
         run: |
-          gradle assembleRelease --console=plain > build.log 2>&1 || { grep -nE "^e: |error:|FAILED|What went wrong" -A6 build.log | head -150; exit 1; }
+          gradle assembleRelease --console=plain > build.log 2>&1 || { grep -E "CMake Error|^e: |error:|What went wrong" -A8 build.log | cut -c1-300 | head -120; tail -30 build.log | cut -c1-300; exit 1; }
           grep -nE "^w: .*(whistlow|metallic)" build.log | head -30 || true
           mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk ../out/RemotePlay5.apk
           ls -la ../out
