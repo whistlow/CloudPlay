@@ -123,9 +123,8 @@ tap("Close")
 see("Ready, away from home", 20)
 tap("Play")
 # Reading the screen waits for the spinner to stop, so this one goes by where the button is.
-time.sleep(2)
-back()
 time.sleep(1)
+back()
 shot("09-stream-bar")
 adb("shell", "input", "tap", "2220", "938")  # Disconnect, at 2400x1080
 see("Ready, away from home", 20)
