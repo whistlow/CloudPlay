@@ -107,6 +107,9 @@ home.kill()  # leaves the house
 see("Ready, away from home", 30)
 shot("06-ready-away")
 tap("Play")
+b = find("Got it", 8, exact=True)  # Android explains full screen, once
+if b:
+    adb("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2))
 see("Another device is already streaming", 25)
 shot("07-in-use")
 away.kill()

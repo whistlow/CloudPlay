@@ -81,7 +81,8 @@ jobs:
             TEST_RUNNER_SHOTS=$OUT xcodebuild -project RemotePlay5.xcodeproj -scheme RemotePlay5 -configuration Debug \
               -destination "id=$ID" -derivedDataPath build-sim test-without-building > test-$1.log 2>&1; R=$?
             kill $S; pkill -f fake_ps5.py || true
-            grep -E "error:|Test Case|Executed|passed|failed" test-$1.log | sort -u | head -40
+            echo "=== $1: $R"; grep -E "error:|Test Case|Executed" test-$1.log | sort -u | head -40
+            grep -q "Test Case" test-$1.log || tail -25 test-$1.log
             for f in $OUT/*.png; do [ -e "$f" ] && magick "$f" -resize '1200x1200>' -quality 82 "../small/$1-$(basename "$f" .png).jpg"; done
             xcrun simctl delete $ID
             return $R
@@ -109,11 +110,17 @@ jobs:
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          mkdir -p dist/screens && rm -f dist/screens/iphone-* dist/screens/duo-* dist/screens/wide-*
-          cp got/shots-*/*.jpg dist/screens/ 2>/dev/null || true
-          if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/ipa/*.ipa dist/; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f dist
-          git commit -q -m "Built from ${GITHUB_SHA::7} [skip ci]" || exit 0
-          git pull -q --rebase origin remoteplay && git push origin HEAD:remoteplay
+          # The other app's build may save at the same time, so always on top of what is there.
+          for i in 1 2 3 4 5; do
+            git fetch -q origin remoteplay && git reset -q --hard origin/remoteplay
+            mkdir -p dist/screens && rm -f dist/screens/iphone-* dist/screens/duo-* dist/screens/wide-*
+            cp got/shots-*/*.jpg dist/screens/ 2>/dev/null || true
+            if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/ipa/*.ipa dist/; fi
+            git add -f dist
+            git commit -q -m "Built from ${GITHUB_SHA::7} [skip ci]" || exit 0
+            git push -q origin HEAD:remoteplay && exit 0
+            sleep 5
+          done
+          exit 1

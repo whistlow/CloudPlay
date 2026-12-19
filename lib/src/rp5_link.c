@@ -232,6 +232,7 @@ typedef struct route_t
 	const char *host;
 	bool usable;
 	struct sockaddr_in search;
+	int udp; // one each: some NATs mix up the answers of two hosts to the same socket
 	int tcp;
 	bool tcp_open;
 	bool answered;
@@ -242,6 +243,9 @@ typedef struct route_t
 static void route_open(Route *r)
 {
 	if(!present(r->host) || !resolve(r->host, CHIAKI_DISCOVERY_PORT_PS5, &r->search))
+		return;
+	r->udp = open_socket(SOCK_DGRAM);
+	if(r->udp < 0)
 		return;
 	r->usable = true;
 	r->found.addr = r->search;
@@ -284,11 +288,7 @@ CHIAKI_EXPORT char *rp5_find(const char *home, const char *away, const char *hos
 	h->host = home;
 	a->name = "away";
 	a->host = away;
-	h->tcp = a->tcp = -1;
-
-	int udp = open_socket(SOCK_DGRAM);
-	if(udp < 0)
-		goto done;
+	h->tcp = a->tcp = h->udp = a->udp = -1;
 	route_open(h);
 	route_open(a);
 
@@ -310,22 +310,25 @@ CHIAKI_EXPORT char *rp5_find(const char *home, const char *away, const char *hos
 		{
 			for(int i = 0; i < 2; i++)
 				if(routes[i].usable && !routes[i].answered)
-					sendto(udp, packet, packet_size, 0, (struct sockaddr *)&routes[i].search, sizeof(routes[i].search));
+					sendto(routes[i].udp, packet, packet_size, 0, (struct sockaddr *)&routes[i].search, sizeof(routes[i].search));
 			next_search = now + SEARCH_INTERVAL_MS;
 		}
 
-		struct pollfd fds[3];
+		struct pollfd fds[4];
 		int n = 0;
-		fds[n++] = (struct pollfd){ .fd = udp, .events = POLLIN };
 		for(int i = 0; i < 2; i++)
 			if(routes[i].tcp >= 0 && !routes[i].tcp_open)
 				fds[n++] = (struct pollfd){ .fd = routes[i].tcp, .events = POLLOUT };
+		const int connecting = n;
+		for(int i = 0; i < 2; i++)
+			if(routes[i].usable && !routes[i].answered)
+				fds[n++] = (struct pollfd){ .fd = routes[i].udp, .events = POLLIN };
 		int wait = (int)((next_search < end ? next_search : end) - now);
 		if(wait > 50)
 			wait = 50;
 		poll(fds, (nfds_t)n, wait < 1 ? 1 : wait);
 
-		for(int i = 1; i < n; i++)
+		for(int i = 0; i < connecting; i++)
 		{
 			if(!fds[i].revents)
 				continue;
@@ -341,23 +344,20 @@ CHIAKI_EXPORT char *rp5_find(const char *home, const char *away, const char *hos
 			}
 		}
 
-		for(;;)
+		for(int i = 0; i < 2; i++)
 		{
+			Route *r = &routes[i];
 			char buf[1024];
 			struct sockaddr_in from = { 0 };
 			socklen_t len = sizeof(from);
-			ssize_t got = recvfrom(udp, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &len);
-			if(got < 0)
-				break;
-			buf[got] = 0;
-			Found f = { 0 };
-			f.addr = from;
-			if(!parse_answer(buf, &f))
-				continue;
-			for(int i = 0; i < 2; i++)
+			ssize_t got;
+			while(r->usable && !r->answered
+					&& (got = recvfrom(r->udp, buf, sizeof(buf) - 1, 0, (struct sockaddr *)&from, &len)) >= 0)
 			{
-				Route *r = &routes[i];
-				if(!r->usable || r->answered || r->search.sin_addr.s_addr != from.sin_addr.s_addr)
+				buf[got] = 0;
+				Found f = { 0 };
+				f.addr = from;
+				if(r->search.sin_addr.s_addr != from.sin_addr.s_addr || !parse_answer(buf, &f))
 					continue;
 				if(present(host_id) && f.id[0] && !same_id(host_id, f.id))
 				{
@@ -385,12 +385,13 @@ CHIAKI_EXPORT char *rp5_find(const char *home, const char *away, const char *hos
 	if(best)
 		result = route_json(best);
 
-done:
-	if(udp >= 0)
-		close(udp);
 	for(int i = 0; i < 2; i++)
+	{
+		if(routes[i].udp >= 0)
+			close(routes[i].udp);
 		if(routes[i].tcp >= 0)
 			close(routes[i].tcp);
+	}
 	if(!result)
 	{
 		struct json_object *o = json_object_new_object();

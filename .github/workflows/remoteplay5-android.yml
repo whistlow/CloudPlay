@@ -85,11 +85,17 @@ jobs:
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          mkdir -p dist/screens && rm -f dist/screens/android-*
-          cp got/shots-*/*.jpg dist/screens/ 2>/dev/null || true
-          if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/apk/*.apk dist/; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f dist
-          git commit -q -m "Built from ${GITHUB_SHA::7} [skip ci]" || exit 0
-          git pull -q --rebase origin remoteplay && git push origin HEAD:remoteplay
+          # The other app's build may save at the same time, so always on top of what is there.
+          for i in 1 2 3 4 5; do
+            git fetch -q origin remoteplay && git reset -q --hard origin/remoteplay
+            mkdir -p dist/screens && rm -f dist/screens/android-*
+            cp got/shots-*/*.jpg dist/screens/ 2>/dev/null || true
+            if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/apk/*.apk dist/; fi
+            git add -f dist
+            git commit -q -m "Built from ${GITHUB_SHA::7} [skip ci]" || exit 0
+            git push -q origin HEAD:remoteplay && exit 0
+            sleep 5
+          done
+          exit 1
