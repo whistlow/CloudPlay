@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
+        with: { gradle-version: '8.7', validate-wrappers: false } # oboe brings old ones along, which are not run
       - name: Tools
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"; export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
