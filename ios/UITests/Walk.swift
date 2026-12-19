@@ -89,6 +89,8 @@ final class Walk: XCTestCase {
         tap("Reconnect")
         see("Connecting to your PS5", 30)
         shot("08-connecting")
+        let leave = app.buttons["Disconnect"]
+        if leave.exists { XCTAssertTrue(app.frame.contains(leave.frame), "Disconnect is cut off: \(leave.frame)") }
         tap("Cancel")
         see("Ready, away from home", 30)
         tell("lose")

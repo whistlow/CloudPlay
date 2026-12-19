@@ -290,32 +290,39 @@ struct StreamView: View {
     // MARK: - Overlay bar (matches Android's stream overlay: controls, display mode, disconnect)
 
     private var overlayBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
-                barToggle("Buttons", $onScreenControls)
-                barToggle("Touchpad only", $touchpadOnly)
-                barToggle("Stats", $showStats)
-                HStack(spacing: 0) {
-                    displayModeButton(.fit, icon: "rectangle.arrowtriangle.2.inward")
-                    displayModeButton(.zoom, icon: "arrow.up.left.and.arrow.down.right")
-                    displayModeButton(.stretch, icon: "arrow.left.and.right")
-                }
-                if pipIsPossible {
-                    Button { session.pipManager.startIfPossible() } label: {
-                        Image(systemName: "pip.enter").frame(width: 44, height: 44)
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    barToggle("Buttons", $onScreenControls)
+                    barToggle("Touchpad only", $touchpadOnly)
+                    barToggle("Stats", $showStats)
+                    HStack(spacing: 0) {
+                        displayModeButton(.fit, icon: "rectangle.arrowtriangle.2.inward")
+                        displayModeButton(.zoom, icon: "arrow.up.left.and.arrow.down.right")
+                        displayModeButton(.stretch, icon: "arrow.left.and.right")
                     }
-                    .accessibilityLabel("Play in a small window")
+                    if pipIsPossible {
+                        Button { session.pipManager.startIfPossible() } label: {
+                            Image(systemName: "pip.enter").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Play in a small window")
+                    }
                 }
-                Button("Disconnect") {
-                    session.pause()
-                    ended(false)
-                }
-                .font(.system(size: 15, weight: .semibold))
-                .frame(minHeight: 44)
+                .padding(.leading, 20)
+                .padding(.trailing, 12)
             }
-            .foregroundColor(.white)
-            .padding(.horizontal, 20)
+            // Outside the scrolling part, so it's never off the edge.
+            Button("Disconnect") {
+                session.pause()
+                ended(false)
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .fixedSize()
+            .frame(minHeight: 44)
+            .padding(.leading, 12)
+            .padding(.trailing, 20)
         }
+        .foregroundColor(.white)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 4)
         .padding(.bottom, 8)
