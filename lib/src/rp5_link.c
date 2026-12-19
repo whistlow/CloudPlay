@@ -470,7 +470,7 @@ static void scan_send(int udp, const char *packet, size_t packet_size)
 CHIAKI_EXPORT char *rp5_scan(int timeout_ms)
 {
 	struct json_object *list = json_object_new_array();
-	struct in_addr seen[SCAN_MAX];
+	Found seen[SCAN_MAX];
 	size_t seen_count = 0;
 	char packet[128];
 	size_t packet_size = search_packet(packet, sizeof(packet));
@@ -507,11 +507,13 @@ CHIAKI_EXPORT char *rp5_scan(int timeout_ms)
 			if(!parse_answer(buf, &f))
 				continue;
 			bool known = false;
+			// A console with both a cable and Wi-Fi has two addresses. One is enough.
 			for(size_t i = 0; i < seen_count; i++)
-				known |= seen[i].s_addr == f.addr.sin_addr.s_addr;
+				known |= seen[i].addr.sin_addr.s_addr == f.addr.sin_addr.s_addr
+					|| (f.id[0] && same_id(seen[i].id, f.id));
 			if(known || seen_count >= SCAN_MAX)
 				continue;
-			seen[seen_count++] = f.addr.sin_addr;
+			seen[seen_count++] = f;
 			json_object_array_add(list, found_json(&f));
 		}
 	}

@@ -35,12 +35,13 @@ def nodes():
         return []
 
 
-def find(text, wait=20):
+def find(text, wait=20, exact=False):
     end = time.time() + wait
     while time.time() < end:
         for n in nodes():
-            if text in (n.get("text") or "") or text in (n.get("content-desc") or ""):
-                return [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
+            for t in (n.get("text") or "", n.get("content-desc") or ""):
+                if t == text if exact else text in t:
+                    return [int(v) for v in re.findall(r"\d+", n.get("bounds"))]
         time.sleep(0.5)
     return None
 
@@ -56,7 +57,7 @@ def see(text, wait=20):
 
 
 def tap(text, wait=20):
-    b = find(text, wait)
+    b = find(text, wait, exact=True)
     print(("ok    " if b else "FAIL  ") + "taps " + repr(text), flush=True)
     if not b:
         bad.append("tap " + text)
