@@ -80,7 +80,37 @@ struct StreamView: View {
         statsText = parts.joined(separator: "   •   ")
     }
 
+    // In three parts, because the compiler gives up on all of it at once.
     var body: some View {
+        running
+        .alert("Stream ended", isPresented: $showQuitAlert) {
+            Button("Reconnect") { ended(true) }
+            Button("Close", role: .cancel) { ended(false) }
+        } message: {
+            Text(quitMessage)
+        }
+        .alert("Couldn't connect", isPresented: $showErrorAlert) {
+            Button("Try again") { ended(true) }
+            Button("Close", role: .cancel) { ended(false) }
+        } message: {
+            Text(errorMessage)
+        }
+        .onChange(of: pipClosedByUser) { closed in
+            if closed { ended(false) }
+        }
+        .onReceive(session.pipManager.$isPossible) { possible in
+            pipIsPossible = possible
+        }
+    }
+
+    private var quitMessage: String {
+        guard case .quit(let reason, let detail) = session.state else { return "The stream stopped." }
+        let text = String(cString: rp5_quit_text(reason))
+        if let detail, !detail.isEmpty { return text + "\n" + detail }
+        return text
+    }
+
+    private var picture: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
@@ -179,6 +209,10 @@ struct StreamView: View {
                 .allowsHitTesting(true)
             }
         }
+    }
+
+    private var running: some View {
+        picture
         // NavigationStack / fullScreenCover still propose safe-area-inset size to children; expand to physical edges
         // so zoom (resizeAspectFill) can use full width (Android SurfaceView is match_parent).
         .ignoresSafeArea()
@@ -250,28 +284,6 @@ struct StreamView: View {
             default:
                 break
             }
-        }
-        .alert("Stream ended", isPresented: $showQuitAlert) {
-            Button("Reconnect") { ended(true) }
-            Button("Close", role: .cancel) { ended(false) }
-        } message: {
-            if case .quit(let reason, let reasonStr) = session.state {
-                Text(String(cString: rp5_quit_text(reason)) + (reasonStr.map { "\n" + $0 } ?? ""))
-            } else {
-                Text("The stream stopped.")
-            }
-        }
-        .alert("Couldn't connect", isPresented: $showErrorAlert) {
-            Button("Try again") { ended(true) }
-            Button("Close", role: .cancel) { ended(false) }
-        } message: {
-            Text(errorMessage)
-        }
-        .onChange(of: pipClosedByUser) { closed in
-            if closed { ended(false) }
-        }
-        .onReceive(session.pipManager.$isPossible) { possible in
-            pipIsPossible = possible
         }
     }
 
