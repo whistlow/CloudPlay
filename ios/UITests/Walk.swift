@@ -33,6 +33,16 @@ final class Walk: XCTestCase {
         b.tap()
     }
 
+    /// Where it sits differs: an iPhone Duo keeps it beside the screen's content, not in a bar.
+    private func back(line: UInt = #line) {
+        let all = [app.buttons["BackButton"], app.buttons["Back"], app.navigationBars.buttons.firstMatch]
+        guard let b = all.first(where: { $0.waitForExistence(timeout: 3) }) else {
+            shot("fail-line-\(line)")
+            return XCTFail("no way back: \(app.buttons.allElementsBoundByIndex.map { $0.label })", line: line)
+        }
+        b.tap()
+    }
+
     /// Tells the script outside to start or stop one of the stand-ins.
     private func tell(_ what: String) {
         FileManager.default.createFile(atPath: "\(out)/do-\(what)", contents: nil)
@@ -64,11 +74,11 @@ final class Walk: XCTestCase {
         tap("Test")
         see("You're set")
         shot("04-away")
-        app.navigationBars.buttons.firstMatch.tap()
+        back()
         tap("Settings")
         see("Picture at home")
         shot("05-settings")
-        app.navigationBars.buttons.firstMatch.tap()
+        back()
         tell("leave-home")
         see("Ready, away from home", 40)
         shot("06-ready-away")
