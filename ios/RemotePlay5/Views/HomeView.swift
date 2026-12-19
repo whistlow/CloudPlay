@@ -177,12 +177,16 @@ struct EntryField: View {
     let prompt: String
     @Binding var text: String
     var digits = false
+    @FocusState private var focused: Bool
     init(_ prompt: String, text: Binding<String>, digits: Bool = false) { self.prompt = prompt; _text = text; self.digits = digits }
 
     var body: some View {
         TextField(prompt, text: $text)
+            .focused($focused)
             .keyboardType(digits ? .numberPad : .URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             .padding(.horizontal, 14).frame(minHeight: 48)
             .background(Ink.field.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true } // the whole box, not only its line of text
     }
 }

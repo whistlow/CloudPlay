@@ -60,7 +60,11 @@ final class Walk: XCTestCase {
         see("Add your PS5")
         shot("01-find")
         let field = app.textFields.firstMatch
-        field.tap()
+        _ = field.waitForExistence(timeout: 10)
+        for _ in 0..<3 where !app.keyboards.firstMatch.exists { // near the box's edge, above its text
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.3)).tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        }
         field.typeText("127.0.0.1\n")
         tap("Use this address")
         see("It doesn't use PSN")
