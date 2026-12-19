@@ -111,7 +111,7 @@ if(CHIAKI_ENABLE_IOS)
 	message(STATUS "iOS build: lib only, mbedTLS, RUDP enabled")
 endif()
 
-if(APPLE)
+if(APPLE AND NOT IOS) # iOS gets its target from the toolchain file
 	if(CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64")
 		set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "Minimum OS X deployment version" FORCE)
 	else()
