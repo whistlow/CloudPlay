@@ -1,0 +1,185 @@
+name: RemotePlay5
+
+# Builds the Android and iPhone apps, tries both against a stand-in PS5, and saves pictures of that
+# to dist/ in this branch. With [dist] in the commit message it saves the apps there too.
+on:
+  push:
+    branches: [ remoteplay ]
+    paths-ignore: [ 'dist/**', '**.md' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: remoteplay5
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+      - name: Tools
+        run: |
+          yes | sdkmanager --install "ndk;28.2.13676358" "cmake;3.30.4" "build-tools;35.0.0" "platforms;android-35" > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler imagemagick > /dev/null
+          pip3 install -q --break-system-packages 'protobuf>=5,<6' 'grpcio-tools>=1.60' cryptography
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --console=plain > build.log 2>&1 || { grep -nE "^e: |error:|FAILED|What went wrong" -A6 build.log | head -150; exit 1; }
+          grep -nE "^w: .*(whistlow|metallic)" build.log | head -30 || true
+          mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk ../out/RemotePlay5.apk
+          ls -la ../out
+          $ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner verify --print-certs ../out/RemotePlay5.apk
+          $ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2 dump badging ../out/RemotePlay5.apk | head -20
+
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out/RemotePlay5.apk }
+
+      - name: Build for the emulator
+        working-directory: android
+        run: ./gradlew assembleRelease -Pabis=x86_64 --console=plain -q
+
+      - name: Set up the emulator and the stand-in network
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo ip addr add 100.64.0.5/32 dev lo
+
+      - name: Try it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install android/app/build/outputs/apk/release/app-release.apk
+            python3 test/android_screens.py shots
+
+      - name: Shrink the pictures
+        if: always()
+        run: mkdir -p small && for f in shots/*.png; do [ -e "$f" ] && convert "$f" -resize 'x1200>' -quality 82 "small/android-$(basename "$f" .png).jpg"; done; ls small
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-android, path: small, if-no-files-found: ignore }
+
+  ios:
+    # An iPhone Duo only gives its whole screens to apps built with the iOS 27.1 SDK or later.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - name: Tools
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | grep -v 'Xcode_27.app' | tail -1)"
+          xcodebuild -version
+          brew install -q xcodegen cmake ninja protobuf@29 python-setuptools imagemagick || true
+          pip3 install -q --user --break-system-packages 'protobuf>=5,<6' cryptography
+          echo "$(brew --prefix)/opt/protobuf@29/bin" >> "$GITHUB_PATH"
+          curl -sSfL -o ios/ios.toolchain.cmake https://raw.githubusercontent.com/leetal/ios-cmake/4.5.0/ios.toolchain.cmake
+
+      - name: Build the C library
+        working-directory: ios
+        run: |
+          build() {
+            cmake -S . -B $1 -G Ninja -DCMAKE_TOOLCHAIN_FILE=ios.toolchain.cmake -DPLATFORM=$2 -DDEPLOYMENT_TARGET=16.0 \
+              -DCMAKE_BUILD_TYPE=Release -DUSE_LIBIDN2=OFF -DCURL_USE_LIBPSL=OFF -DUSE_NGHTTP2=OFF \
+              -DCMAKE_POLICY_VERSION_MINIMUM=3.5 > $1.log 2>&1 || { tail -60 $1.log; exit 1; }
+            cmake --build $1 --target chiaki-lib >> $1.log 2>&1 || { grep -n "error:" $1.log | head -40; tail -30 $1.log; exit 1; }
+            find $1 -name "*.a" -print0 | xargs -0 libtool -static -o $1/libchiaki_complete.a 2>/dev/null
+            ls -la $1/libchiaki_complete.a
+          }
+          build build-iphoneos OS64
+          build build-iphonesimulator SIMULATORARM64
+
+      - name: Build the app
+        working-directory: ios
+        run: |
+          xcodegen generate -q
+          xcodebuild -project RemotePlay5.xcodeproj -scheme RemotePlay5 -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -nE "error:|fatal error|\*\* BUILD" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+          grep -E "warning: " build.log | grep "ios/RemotePlay5/\(App\|Views\)" | sort -u | head -40 || true
+          APP=build/Build/Products/Release-iphoneos/RemotePlay5.app
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/ && zip -qry ../RemotePlay5.ipa Payload
+          ls -la ../RemotePlay5.ipa "$APP"
+          for k in DTSDKName DTXcode MinimumOSVersion CFBundleShortVersionString CFBundleVersion CFBundleIdentifier; do
+            echo "$k: $(/usr/libexec/PlistBuddy -c "Print :$k" "$APP/Info.plist")"
+          done
+          lipo -info "$APP/RemotePlay5"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: RemotePlay5.ipa }
+
+      - name: Try it in simulators
+        run: |
+          xcrun simctl list devicetypes | grep -iE "iphone (duo|1[78]|19|air)" || true
+          xcrun simctl list runtimes | grep iOS || true
+          sudo ifconfig lo0 alias 100.64.0.5
+          cd ios
+          xcodebuild -project RemotePlay5.xcodeproj -scheme RemotePlay5 -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing > sim.log 2>&1 || { grep -nE "error:" sim.log | sort -u | head -60; exit 1; }
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'])")
+          mkdir -p ../small
+          try() { # name, device type
+            OUT=/tmp/shots-$1; rm -rf $OUT; mkdir -p $OUT
+            ID=$(xcrun simctl create "rp5-$1" "$2" "$RUNTIME") || return 1
+            xcrun simctl boot $ID; xcrun simctl bootstatus $ID > /dev/null
+            bash ../test/ios_standins.sh $OUT & S=$!
+            TEST_RUNNER_SHOTS=$OUT xcodebuild -project RemotePlay5.xcodeproj -scheme RemotePlay5 -configuration Debug \
+              -destination "id=$ID" -derivedDataPath build-sim test-without-building > test-$1.log 2>&1; R=$?
+            kill $S; pkill -f fake_ps5.py || true
+            grep -E "error:|Test Case|Executed|passed|failed" test-$1.log | sort -u | head -40
+            for f in $OUT/*.png; do [ -e "$f" ] && magick "$f" -resize '1200x1200>' -quality 82 "../small/$1-$(basename "$f" .png).jpg"; done
+            xcrun simctl delete $ID
+            return $R
+          }
+          FAIL=0
+          PHONE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; print([d['identifier'] for d in json.load(sys.stdin)['devicetypes'] if d['name'].startswith('iPhone') and 'Duo' not in d['name']][-1])")
+          DUO=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; print(([d['identifier'] for d in json.load(sys.stdin)['devicetypes'] if 'Duo' in d['name']] or [''])[-1])")
+          echo "phone: $PHONE  duo: $DUO"
+          if [ -n "$DUO" ]; then try duo "$DUO" || FAIL=1; fi
+          try iphone "$PHONE" || FAIL=1
+          exit $FAIL
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-ios, path: small, if-no-files-found: ignore }
+
+  save:
+    needs: [ android, ios ]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - name: Save to dist/
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          rm -rf dist/screens && mkdir -p dist/screens
+          cp got/shots-*/*.jpg dist/screens/ 2>/dev/null || true
+          if [[ "$MESSAGE" == *"[dist]"* ]]; then cp got/apk/*.apk got/ipa/*.ipa dist/; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f dist
+          git commit -q -m "Built from ${GITHUB_SHA::7} [skip ci]" || exit 0
+          git push origin HEAD:remoteplay

@@ -1,0 +1,88 @@
+# RemotePlay5 for iPhone and iPad. XcodeGen makes the Xcode project from this, see
+# .github/workflows/remoteplay5.yml. The C library has to be built first.
+name: RemotePlay5
+options:
+  bundleIdPrefix: com.whistlow
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  RemotePlay5:
+    type: application
+    platform: iOS
+    sources:
+      - path: RemotePlay5
+    scheme:
+      testTargets: [ RemotePlay5UITests ]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whistlow.remoteplay5
+        PRODUCT_NAME: RemotePlay5
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: RemotePlay5/Bridge/ChiakiBridge.h
+        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/../lib/include $(SRCROOT)/build-iphoneos/parent/lib/include"
+        "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/../lib/include $(SRCROOT)/build-iphonesimulator/parent/lib/include"
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/build-iphoneos"
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/build-iphonesimulator"
+        OTHER_LDFLAGS: "-lchiaki_complete -lz -framework Security -framework Foundation -framework CoreServices -framework VideoToolbox -framework AVFoundation -framework AVKit -framework AudioToolbox -framework CoreMedia -framework CoreVideo"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+    info:
+      path: RemotePlay5/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleDisplayName: RemotePlay5
+        CFBundleName: RemotePlay5
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        LSApplicationCategoryType: public.app-category.games
+        UILaunchScreen:
+          UIColorName: Ground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # No UIRequiresFullScreen: with it, an unfolded iPhone Duo puts bars around the app.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        UIBackgroundModes: [ audio ]
+        NSLocalNetworkUsageDescription: RemotePlay5 looks for your PS5 on your Wi-Fi and streams from it.
+        ITSAppUsesNonExemptEncryption: false
+        GCSupportsControllerUserInteraction: true
+        GCSupportsGameMode: true
+        GCSupportedGameControllers:
+          - ProfileName: ExtendedGamepad
+  RemotePlay5UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: RemotePlay5
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whistlow.remoteplay5.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_IDENTITY: "-"

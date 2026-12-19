@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RemotePlay5</string>
+
+    <!-- Stream screen -->
+    <string name="alert_message_session_create_error">Couldn\'t start the stream: %s</string>
+    <string name="alert_message_login_pin_request">Enter the passcode of your PS5 user</string>
+    <string name="alert_message_login_pin_request_incorrect">That passcode was wrong. Enter the passcode of your PS5 user</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="action_quit_session">Close</string>
+    <string name="action_login_pin_connect">Continue</string>
+    <string name="stream_disconnect_button">Disconnect</string>
+    <string name="stream_stats_toggle">Stats</string>
+    <string name="stream_buttons_toggle">Buttons</string>
+    <string name="stream_touchpad_toggle">Touchpad only</string>
+</resources>

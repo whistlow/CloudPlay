@@ -1,0 +1,19 @@
+.DS_Store
+__pycache__/
+build/
+build-*/
+*.log
+local.properties
+.gradle/
+.cxx/
+.idea/
+/out/
+/small/
+/shots/
+/RemotePlay5.ipa
+ios/Payload/
+ios/*.xcodeproj/
+ios/RemotePlay5/Info.plist
+ios/ios.toolchain.cmake
+# Made by CMake
+lib/include/chiaki/version.h

@@ -1,0 +1,101 @@
+plugins {
+    id 'com.android.application'
+    id 'kotlin-android'
+    id 'kotlin-parcelize'
+}
+
+// -Pabis=x86_64 for an emulator
+def abis = (project.findProperty("abis") ?: "arm64-v8a,armeabi-v7a").toString().split(",")
+
+android {
+    namespace "com.whistlow.remoteplay5"
+    compileSdk 35
+    ndkVersion "28.2.13676358"
+
+    defaultConfig {
+        applicationId "com.whistlow.remoteplay5"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+        ndk { abiFilters(*abis) }
+        externalNativeBuild {
+            cmake {
+                arguments "-DCHIAKI_ENABLE_TESTS=OFF",
+                        "-DCHIAKI_ENABLE_CLI=OFF",
+                        "-DCHIAKI_ENABLE_GUI=OFF",
+                        "-DCHIAKI_ENABLE_SETSU=OFF",
+                        "-DCHIAKI_ENABLE_ANDROID=ON",
+                        "-DCHIAKI_ENABLE_FFMPEG_DECODER=OFF",
+                        "-DCHIAKI_ENABLE_PI_DECODER=OFF",
+                        "-DCHIAKI_LIB_ENABLE_OPUS=ON",
+                        "-DCHIAKI_LIB_ENABLE_MBEDTLS=ON",
+                        "-DCHIAKI_LIB_MBEDTLS_EXTERNAL_PROJECT=ON",
+                        "-DCHIAKI_ENABLE_RUDP=ON",
+                        "-DCHIAKI_ENABLE_STEAM_SHORTCUT=OFF",
+                        "-DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF",
+                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                        "-DBUILD_TESTING=OFF",
+                        "-DBUILD_EXAMPLES=OFF"
+            }
+        }
+    }
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+        compose true
+    }
+    composeOptions { kotlinCompilerExtensionVersion "1.5.14" }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions { jvmTarget = "21" }
+    externalNativeBuild {
+        cmake {
+            version "3.30.4"
+            path "../../CMakeLists.txt"
+        }
+    }
+    signingConfigs {
+        // Signs every build alike, so that a new one installs over the old one. The key is
+        // public like the rest of this repository: it proves nothing about who built an APK.
+        sideload {
+            storeFile file("sideload.p12")
+            storePassword "remoteplay5"
+            keyAlias "remoteplay5"
+            keyPassword "remoteplay5"
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.sideload }
+        release {
+            signingConfig signingConfigs.sideload
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    packagingOptions { jniLibs { useLegacyPackaging = false } }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2024.06.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.animation:animation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.9.0'
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.2'
+    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.8.2'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.2'
+
+    // The stream screen, from Pylux
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'io.reactivex.rxjava2:rxjava:2.2.21'
+    implementation 'io.reactivex.rxjava2:rxkotlin:2.4.0'
+}
