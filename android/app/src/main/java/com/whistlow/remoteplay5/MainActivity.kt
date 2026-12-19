@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
@@ -26,13 +27,14 @@ import com.metallic.chiaki.stream.StreamActivity
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
-    private val stream = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    private val stream: ActivityResultLauncher<Intent> = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // Wi-Fi to mobile and back changes the way to the console, so it is looked for again.
         if (it.resultCode == StreamActivity.RESULT_RECONNECT) vm.play(::open)
     }
 
-    private fun open(info: ConnectInfo) =
+    private fun open(info: ConnectInfo) {
         stream.launch(Intent(this, StreamActivity::class.java).putExtra(StreamActivity.EXTRA_CONNECT_INFO, info))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
