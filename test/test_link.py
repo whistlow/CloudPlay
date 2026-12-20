@@ -20,7 +20,7 @@ def ps5(*args, ip=None):
 
 def run(*args):
     t = time.time()
-    r = subprocess.run([CLI, *args], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([CLI, *args], capture_output=True, text=True, timeout=90)
     if r.returncode or r.stderr:
         print(r.stderr[-3000:])
         failed.append("crash or memory error: " + " ".join(args))
@@ -140,10 +140,12 @@ for name, want, args in (("switch off for this user", "Remote Play is off for th
                          ("pairing gone", "pair again", ["--refuse-stream", "80108b09"]),
                          ("another user", "isn't the one you paired with", ["--refuse-stream", "80108b02"]),
                          ("code we don't know", "It refused with code 80108b7f (HTTP 403)", ["--refuse-stream", "80108b7f"]),
-                         ("in use", "Another device is already streaming from your PS5.|", []),
+                         ("in use", "Another device is already streaming", []),
                          ("silent", "gave no answer", ["--hang"])):
     r, t = run("play", ps5(*args))
     check("stream refused: " + name, want in str(r), r)
+r, t = run("play", ps5("--in-use", "3", "--refuse-stream", "80108b7f"))
+check("keeps trying while the last session closes", "80108b7f" in str(r) and 4 < t < 9, (r, t))
 r, t = run("play", "127.0.9.9")
 check("stream refused: nobody there", "refused the connection" in str(r), r)
 

@@ -76,6 +76,8 @@ final class AppModel: ObservableObject {
         guard let c = console, starting == nil else { return }
         starting = "Looking for your PS5"
         playing = Task {
+            await Closing.wait()
+            if Task.isCancelled { return }
             var r = await background { findRoute(c) ?? findRoute(c, timeout: 4000) }
             if let asleep = r, asleep.resting {
                 starting = "Waking your PS5"

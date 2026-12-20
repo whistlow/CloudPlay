@@ -69,7 +69,7 @@ CHIAKI_EXPORT const char *rp5_quit_text(int reason)
 		case CHIAKI_QUIT_REASON_SESSION_REQUEST_CONNECTION_REFUSED:
 			return "Your PS5 refused the connection. It may still be starting up.";
 		case CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_IN_USE:
-			return "Another device is already streaming from your PS5.";
+			return "Another device is already streaming from your PS5, or the PS5 hasn't closed the last session yet.";
 		case CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_CRASH:
 			return "Remote Play crashed on your PS5. Wait a moment, then try again.";
 		case CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_VERSION_MISMATCH:

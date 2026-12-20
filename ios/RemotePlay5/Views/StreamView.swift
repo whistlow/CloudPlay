@@ -37,6 +37,9 @@ struct StreamView: View {
     @State private var hideOverlayTask: Task<Void, Never>?
     @State private var pipClosedByUser = false
     @State private var pipIsPossible = false
+    @State private var leaving: Task<Void, Never>?
+    @State private var leavingTime = UIBackgroundTaskIdentifier.invalid
+    @State private var endedByLeaving = false
 
     init(connectInfo: StreamConnectInfo, ended: @escaping (_ reconnect: Bool) -> Void) {
         self.connectInfo = connectInfo
@@ -101,6 +104,45 @@ struct StreamView: View {
         .onReceive(session.pipManager.$isPossible) { possible in
             pipIsPossible = possible
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in left() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in cameBack() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            session.pause()
+            Thread.sleep(forTimeInterval: 1) // the app is gone after this, so the goodbye has to leave now
+        }
+    }
+
+    /// The app was left or the phone locked. A short look elsewhere keeps the stream; otherwise it ends
+    /// properly, before iOS freezes the app and the console waits for someone who is not there.
+    private func left() {
+        leaving?.cancel()
+        stopLeavingTime()
+        leavingTime = UIApplication.shared.beginBackgroundTask(withName: "Leaving the stream") {
+            endedByLeaving = true
+            session.pause()
+            stopLeavingTime()
+        }
+        leaving = Task {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if Task.isCancelled { return }
+            if !session.pipManager.isActive {
+                endedByLeaving = true
+                session.pause()
+            }
+            stopLeavingTime()
+        }
+    }
+
+    private func cameBack() {
+        leaving?.cancel()
+        stopLeavingTime()
+        // Picks up where it was, without asking.
+        if endedByLeaving { ended(true) }
+    }
+
+    private func stopLeavingTime() {
+        if leavingTime != .invalid { UIApplication.shared.endBackgroundTask(leavingTime) }
+        leavingTime = .invalid
     }
 
     private var quitMessage: String {

@@ -3,6 +3,7 @@
 
 import Combine
 import Foundation
+import UIKit
 import os.log
 
 private let sessionLog = OSLog(subsystem: "com.whistlow.remoteplay5", category: "StreamSession")
@@ -121,6 +122,11 @@ final class StreamSession: ObservableObject {
         state = .connecting
         connectionPhase = "Connecting to your PS5"
         let info = connectInfo
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard let self, self.state == .connecting else { return }
+            self.connectionPhase = "Still connecting. Your PS5 may be closing your last session."
+        }
         Task.detached(priority: .userInitiated) { [weak self] in
             await self?.createAndStartSession(connectInfo: info)
         }
@@ -140,6 +146,7 @@ final class StreamSession: ObservableObject {
             sessionRef = nil
             // Stop signals the session thread to exit. The owning join task (started in
             // createAndStartSession) will unblock and handle free.
+            Closing.begin(ref)
             chiaki_session_bridge_stop(ref)
         } else {
             eventReceiver?.invalidate()
@@ -388,9 +395,32 @@ final class StreamSession: ObservableObject {
                 }
             }
             chiaki_session_bridge_free(joinRef)
+            DispatchQueue.main.async { Closing.end(joinRef) }
             // Release THIS session's receiver directly (idempotent): after join+free no
             // callback can fire, and self.eventReceiver may already point elsewhere.
             receiver.invalidate()
         }
+    }
+}
+
+/// Sessions that are saying goodbye to the console. iOS freezes an app soon after the user leaves it, and a
+/// console that never got the goodbye keeps Remote Play "in use", so this asks iOS for the time it takes.
+@MainActor
+enum Closing {
+    private static var tasks: [ChiakiSessionRef: UIBackgroundTaskIdentifier] = [:]
+
+    static func begin(_ ref: ChiakiSessionRef) {
+        guard tasks[ref] == nil else { return }
+        tasks[ref] = UIApplication.shared.beginBackgroundTask(withName: "Ending the stream") { end(ref) }
+    }
+
+    static func end(_ ref: ChiakiSessionRef) {
+        guard let id = tasks.removeValue(forKey: ref) else { return }
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
+    }
+
+    /// Until the last session is gone, but not forever.
+    static func wait() async {
+        for _ in 0..<40 where !tasks.isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
     }
 }

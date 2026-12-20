@@ -3,6 +3,7 @@
 #include <chiaki/audioreceiver.h>
 #include <chiaki/senkusha.h>
 #include <chiaki/session.h>
+#include <chiaki/time.h>
 #include <chiaki/http.h>
 #include <chiaki/base64.h>
 #include <chiaki/random.h>
@@ -31,6 +32,7 @@
 
 #define SESSION_EXPECT_TIMEOUT_MS		5000
 #define SESSION_ANSWER_TIMEOUT_MS		10000
+#define SESSION_IN_USE_PATIENCE_MS		45000
 
 #define SESSION_EXPECT_CTRL_START_MS    10000
 
@@ -702,6 +704,19 @@ static void *session_thread_func(void *arg)
 
 		ChiakiTarget server_target = CHIAKI_TARGET_PS4_UNKNOWN;
 		err = session_thread_request_session(session, &server_target);
+
+		// A console can take a while to let go of a session that just ended, above all when
+		// the goodbye got lost. So this is worth waiting for, not giving up on.
+		uint64_t in_use_until = chiaki_time_now_monotonic_ms() + SESSION_IN_USE_PATIENCE_MS;
+		while(session->quit_reason == CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_IN_USE
+				&& chiaki_time_now_monotonic_ms() < in_use_until)
+		{
+			CHIAKI_LOGI(session->log, "Remote Play is in use, trying again");
+			session->quit_reason = CHIAKI_QUIT_REASON_NONE;
+			chiaki_cond_timedwait_pred(&session->state_cond, &session->state_mutex, 1500, session_check_state_pred, session);
+			CHECK_STOP(quit);
+			err = session_thread_request_session(session, &server_target);
+		}
 
 		if(err == CHIAKI_ERR_VERSION_MISMATCH && !chiaki_target_is_unknown(server_target))
 		{

@@ -32,6 +32,7 @@
 #define STREAM_CONNECTION_PORT 9296
 
 #define EXPECT_TIMEOUT_MS 5000
+#define DISCONNECT_TIMEOUT_MS 2000
 
 #define HEARTBEAT_INTERVAL_MS 1000
 
@@ -389,7 +390,23 @@ disconnect:
 		free(stream_connection->streaminfo_early_buf);
 		stream_connection->streaminfo_early_buf = NULL;
 	}
-	stream_connection_send_disconnect(stream_connection);
+	if(stream_connection_send_disconnect(stream_connection) == CHIAKI_ERR_SUCCESS && !stream_connection->remote_disconnected)
+	{
+		// Closing right away would leave the console waiting if this one packet got lost: it then
+		// says that Remote Play is in use. Takion sends it again until it is acknowledged.
+		chiaki_mutex_unlock(&stream_connection->state_mutex);
+		ChiakiTakionSendBuffer *pending = &stream_connection->takion.send_buffer;
+		bool arrived = false;
+		for(int waited = 0; waited < DISCONNECT_TIMEOUT_MS && !arrived; waited += 20)
+		{
+			usleep(20 * 1000);
+			chiaki_mutex_lock(&pending->mutex);
+			arrived = !pending->packets_count;
+			chiaki_mutex_unlock(&pending->mutex);
+		}
+		CHIAKI_LOGI(session->log, "StreamConnection disconnect %s", arrived ? "acknowledged" : "not acknowledged");
+		chiaki_mutex_lock(&stream_connection->state_mutex);
+	}
 
 	if(stream_connection->should_stop)
 	{
