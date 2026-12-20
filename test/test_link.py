@@ -135,5 +135,17 @@ for ms in ("50", "300", "900"):
     r, t = run("pair", ps5("--no-session"), "", "", ms)
     check("stopping a pairing after %s ms" % ms, t < 4, (r, t))
 
+# Why a stream didn't start
+for name, want, args in (("switch off for this user", "Remote Play is off for this PS5 user", ["--refuse-stream", "80108b12"]),
+                         ("pairing gone", "pair again", ["--refuse-stream", "80108b09"]),
+                         ("another user", "isn't the one you paired with", ["--refuse-stream", "80108b02"]),
+                         ("code we don't know", "It refused with code 80108b7f (HTTP 403)", ["--refuse-stream", "80108b7f"]),
+                         ("in use", "Another device is already streaming from your PS5.|", []),
+                         ("silent", "gave no answer", ["--hang"])):
+    r, t = run("play", ps5(*args))
+    check("stream refused: " + name, want in str(r), r)
+r, t = run("play", "127.0.9.9")
+check("stream refused: nobody there", "refused the connection" in str(r), r)
+
 print("\n%d failed" % len(failed) if failed else "\nall passed")
 sys.exit(bool(failed))

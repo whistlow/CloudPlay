@@ -75,7 +75,7 @@ CHIAKI_EXPORT const char *rp5_quit_text(int reason)
 		case CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_VERSION_MISMATCH:
 			return "Your PS5 wants another version of Remote Play than this app speaks.";
 		case CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN:
-			return "Your PS5 didn't start a stream. If you paired a while ago, try forgetting it in Settings and pairing again.";
+			return "Your PS5 didn't start a stream.";
 		case CHIAKI_QUIT_REASON_CTRL_UNKNOWN:
 		case CHIAKI_QUIT_REASON_CTRL_CONNECT_FAILED:
 		case CHIAKI_QUIT_REASON_CTRL_CONNECTION_REFUSED:
@@ -226,6 +226,8 @@ static struct json_object *found_json(const Found *f)
 // Home or away
 // ---------------------------------------------------------------------------
 
+#define KNOCK_AFTER_MS 800
+
 typedef struct route_t
 {
 	const char *name;
@@ -234,6 +236,7 @@ typedef struct route_t
 	struct sockaddr_in search;
 	int udp; // one each: some NATs mix up the answers of two hosts to the same socket
 	int tcp;
+	bool knocked;
 	bool tcp_open;
 	bool answered;
 	Found found;
@@ -249,8 +252,16 @@ static void route_open(Route *r)
 		return;
 	r->usable = true;
 	r->found.addr = r->search;
-	// The search service is not always relayed or forwarded. A console that takes a
-	// connection on the Remote Play port can be played on all the same.
+}
+
+/**
+ * The search service is not always relayed or forwarded. A console that takes a
+ * connection on the Remote Play port can be played on all the same. Only tried when a
+ * search went unanswered, to leave that port alone otherwise.
+ */
+static void route_knock(Route *r)
+{
+	r->knocked = true;
 	struct sockaddr_in a = r->search;
 	a.sin_port = htons(SESSION_PORT);
 	r->tcp = open_socket(SOCK_STREAM);
@@ -313,6 +324,10 @@ CHIAKI_EXPORT char *rp5_find(const char *home, const char *away, const char *hos
 					sendto(routes[i].udp, packet, packet_size, 0, (struct sockaddr *)&routes[i].search, sizeof(routes[i].search));
 			next_search = now + SEARCH_INTERVAL_MS;
 		}
+
+		for(int i = 0; i < 2; i++)
+			if(now >= start + KNOCK_AFTER_MS && routes[i].usable && !routes[i].answered && !routes[i].knocked)
+				route_knock(&routes[i]);
 
 		struct pollfd fds[4];
 		int n = 0;

@@ -2,6 +2,7 @@
 // Command line front for lib/src/rp5_link.c, used by test_link.py.
 #include <chiaki/common.h>
 #include <chiaki/rp5_link.h>
+#include <chiaki/session.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,33 @@ static int out(char *s)
 	printf("%s\n", s);
 	fflush(stdout);
 	rp5_string_free(s);
+	return 0;
+}
+
+static void session_event(ChiakiEvent *event, void *user)
+{
+	(void)user;
+	if(event->type == CHIAKI_EVENT_QUIT)
+		printf("%s|%s\n", rp5_quit_text(event->quit.reason), event->quit.reason_str ? event->quit.reason_str : "");
+}
+
+static int play(const char *host)
+{
+	ChiakiLog log;
+	chiaki_log_init(&log, 0, NULL, NULL);
+	ChiakiConnectInfo info = { 0 };
+	info.ps5 = true;
+	info.host = host;
+	memcpy(info.regist_key, "1a2b3c4d", 8);
+	chiaki_connect_video_profile_preset(&info.video_profile, CHIAKI_VIDEO_RESOLUTION_PRESET_720p, CHIAKI_VIDEO_FPS_PRESET_60);
+	ChiakiSession *s = malloc(sizeof(*s));
+	if(chiaki_session_init(s, &info, &log) != CHIAKI_ERR_SUCCESS)
+		return 3;
+	chiaki_session_set_event_cb(s, session_event, NULL);
+	chiaki_session_start(s);
+	chiaki_session_join(s);
+	chiaki_session_fini(s);
+	free(s);
 	return 0;
 }
 
@@ -33,6 +61,8 @@ int main(int argc, char **argv)
 		rp5_wake(a[0], a[1]);
 		return out(rp5_find(a[0], "", "", 1500));
 	}
+	if(!strcmp(argv[1], "play"))
+		return play(a[0]);
 	if(!strcmp(argv[1], "account"))
 		return out(rp5_account_base64(a[0]));
 	if(!strcmp(argv[1], "pair"))

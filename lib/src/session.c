@@ -7,6 +7,7 @@
 #include <chiaki/base64.h>
 #include <chiaki/random.h>
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -29,6 +30,7 @@
 #define SESSION_PORT					9295
 
 #define SESSION_EXPECT_TIMEOUT_MS		5000
+#define SESSION_ANSWER_TIMEOUT_MS		10000
 
 #define SESSION_EXPECT_CTRL_START_MS    10000
 
@@ -976,6 +978,41 @@ static void parse_session_response(SessionResponse *response, ChiakiHttpResponse
 }
 
 
+/** What exactly went wrong with the session request, for the user to read. */
+static void set_request_detail(ChiakiSession *session, const char *fmt, ...)
+{
+	char text[512];
+	va_list args;
+	va_start(args, fmt);
+	vsnprintf(text, sizeof(text), fmt, args);
+	va_end(args);
+	free(session->quit_reason_str);
+	session->quit_reason_str = strdup(text);
+}
+
+static void set_refusal_detail(ChiakiSession *session, uint32_t code, int http)
+{
+	switch(code)
+	{
+		case 0x80108b12:
+			set_request_detail(session, "Remote Play is off for this PS5 user. Each user has their own switch: on the PS5, pick the user you paired with, then Settings, System, Remote Play, Enable Remote Play. If it's greyed out or asks for PSN, that user needs an offline sign-in payload first. (Code 80108b12)");
+			break;
+		case CHIAKI_RP_APPLICATION_REASON_REGIST_FAILED:
+			set_request_detail(session, "It no longer accepts this pairing. Forget the PS5 in Settings, then pair again. (Code 80108b09)");
+			break;
+		case CHIAKI_RP_APPLICATION_REASON_INVALID_PSN_ID:
+			set_request_detail(session, "The user picked on your PS5 isn't the one you paired with. Switch to that user, or forget the PS5 in Settings and pair again. (Code 80108b02)");
+			break;
+		case CHIAKI_RP_APPLICATION_REASON_IN_USE:
+		case CHIAKI_RP_APPLICATION_REASON_CRASH:
+		case CHIAKI_RP_APPLICATION_REASON_RP_VERSION:
+			break; // the quit reason says it all
+		default:
+			set_request_detail(session, "It refused with code %08x (HTTP %d).", (unsigned int)code, http);
+			break;
+	}
+}
+
 /**
  * @param target_out if NULL, version mismatch means to fail the entire session, otherwise report the target here
  */
@@ -1070,6 +1107,8 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 			else if(err != CHIAKI_ERR_SUCCESS)
 			{
 				CHIAKI_LOGE(session->log, "Session request connect failed: %s", chiaki_error_string(err));
+				if(err != CHIAKI_ERR_CONNECTION_REFUSED)
+					set_request_detail(session, "It couldn't be reached on port 9295 (%s).", chiaki_error_string(err));
 				if(err == CHIAKI_ERR_CONNECTION_REFUSED)
 					session->quit_reason = CHIAKI_QUIT_REASON_SESSION_REQUEST_CONNECTION_REFUSED;
 				else
@@ -1191,7 +1230,7 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 	if(session->rudp)
 		err = chiaki_send_recv_http_header_psn(session->rudp, session->log, &remote_counter, send_buf, request_len, buf, sizeof(buf), &header_size, &received_size);
 	else
-		err = chiaki_recv_http_header(session_sock, buf, sizeof(buf), &header_size, &received_size, &session->stop_pipe, SESSION_EXPECT_TIMEOUT_MS);
+		err = chiaki_recv_http_header(session_sock, buf, sizeof(buf), &header_size, &received_size, &session->stop_pipe, SESSION_ANSWER_TIMEOUT_MS);
 	ChiakiErrorCode mutex_err = chiaki_mutex_lock(&session->state_mutex);
 	assert(mutex_err == CHIAKI_ERR_SUCCESS);
 	if(err != CHIAKI_ERR_SUCCESS)
@@ -1203,6 +1242,7 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 		else
 		{
 			CHIAKI_LOGE(session->log, "Failed to receive session request response");
+			set_request_detail(session, "It took the connection but gave no answer (%s). Close Remote Play on other devices. If it keeps happening, restart the PS5, then load your jailbreak and Tailscale again.", chiaki_error_string(err));
 			session->quit_reason = CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN;
 		}
 		if(!CHIAKI_SOCKET_IS_INVALID(session_sock))
@@ -1280,6 +1320,7 @@ static ChiakiErrorCode session_thread_request_session(ChiakiSession *session, Ch
 	else
 	{
 		CHIAKI_LOGE(session->log, "Reported Application Reason: %#x (%s)", (unsigned int)response.error_code, chiaki_rp_application_reason_string(response.error_code));
+		set_refusal_detail(session, response.error_code, http_response.code);
 		switch(response.error_code)
 		{
 			case CHIAKI_RP_APPLICATION_REASON_IN_USE:

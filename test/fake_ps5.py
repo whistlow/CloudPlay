@@ -151,7 +151,7 @@ def session_server(ip, c):
                     return
                 st, hd, out = c.regist(body)
             else:  # a stream: not something a stand-in can do
-                st, hd, out = 403, {"RP-Application-Reason": "80108b10"}, b""
+                st, hd, out = 403, {"RP-Application-Reason": c.a.refuse_stream}, b""
             lines = ["HTTP/1.1 %d %s" % (st, "OK" if st == 200 else "Forbidden"), "Content-Length: %d" % len(out)]
             lines += ["%s: %s" % kv for kv in hd.items()]
             self.request.sendall("\r\n".join(lines).encode() + b"\r\n\r\n" + out)
@@ -236,6 +236,7 @@ def parser():
     p.add_argument("--old-page", action="store_true")
     p.add_argument("--slow", type=float, default=0, help="seconds to think about a pairing request")
     p.add_argument("--drop", type=int, default=0, help="leave this many pairing requests without an answer")
+    p.add_argument("--refuse-stream", default="80108b10", help="refuse a stream with this hex reason")
     p.add_argument("--hang", action="store_true", help="never answer a session request")
     p.add_argument("--no-search", action="store_true")
     p.add_argument("--no-session", action="store_true")

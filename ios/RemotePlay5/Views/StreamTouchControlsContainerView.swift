@@ -372,6 +372,11 @@ final class StreamTouchControlsContainerView: UIView {
 
     // MARK: - Layout (`fragment_controls.xml` dp → points)
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard mode != .hidden else { return }
@@ -475,8 +480,11 @@ final class StreamTouchControlsContainerView: UIView {
         )
 
         // Shoulder rows: parent left/right/top like Android (minimal horizontal inset — only true safe area).
-        let edgeL = sl
-        let edgeR = sr
+        // iPhone Duo, open: the camera island and the clock are on one side only, where the corner
+        // buttons go. Other iPhones have the same inset on both sides, and nothing in the corners.
+        let window = self.window?.safeAreaInsets ?? .zero
+        let edgeL = max(sl, window.left - window.right)
+        let edgeR = max(sr, window.right - window.left)
         l2v.frame = CGRect(x: edgeL, y: st, width: 88 * s, height: 80 * s)
         shareB.frame = CGRect(x: l2v.frame.maxX + 32 * s, y: st, width: 48 * s, height: 48 * s)
         l1.frame = CGRect(x: 40 * s + edgeL, y: 32 * s + st, width: 80 * s, height: 80 * s)
