@@ -583,15 +583,25 @@ class StreamInput(val context: Context, val preferences: Preferences)
 			KeyEvent.KEYCODE_BUTTON_SELECT -> {
 				if(mapSelectToTouchpad)
 				{
-					if(event.action == KeyEvent.ACTION_DOWN)
+					val down = event.action == KeyEvent.ACTION_DOWN
+					// With Start held it is half of the PS button, not the touchpad.
+					if(down && keyControllerState.buttons and ControllerState.BUTTON_OPTIONS != 0U)
+						keyControllerState.buttons = keyControllerState.buttons or ControllerState.BUTTON_SHARE
+					else if(down && keyControllerState.buttons and ControllerState.BUTTON_SHARE == 0U)
 						keyControllerState.buttons = keyControllerState.buttons or ControllerState.BUTTON_TOUCHPAD
-					else
-						keyControllerState.buttons = keyControllerState.buttons and ControllerState.BUTTON_TOUCHPAD.inv()
+					else if(!down)
+						keyControllerState.buttons = keyControllerState.buttons and
+								(ControllerState.BUTTON_TOUCHPAD or ControllerState.BUTTON_SHARE).inv()
 					processDpadTouch()
 					controllerStateUpdated()
 					return true
 				}
 			}
+			KeyEvent.KEYCODE_BUTTON_START ->
+				if(mapSelectToTouchpad && event.action == KeyEvent.ACTION_DOWN
+					&& keyControllerState.buttons and ControllerState.BUTTON_TOUCHPAD != 0U)
+					keyControllerState.buttons = (keyControllerState.buttons and ControllerState.BUTTON_TOUCHPAD.inv()) or
+							ControllerState.BUTTON_SHARE
 		}
 
 		val buttonMask: UInt = when(event.keyCode)

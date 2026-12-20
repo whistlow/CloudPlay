@@ -314,7 +314,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 String.format(Locale.US, "About %.1f GB an hour. On cellular, that counts against your plan.", vm.awayQuality.gbPerHour(vm.hevc)), vm::setAway)
             Panel {
                 flag("Better picture for the same data", "Uses H.265. Turn it off if the picture stays black.", { vm.hevc }, vm::setCodec)
-                flag("Buttons on the screen", "Turn this off when you play with a controller.", { p.onScreenControlsEnabled }, { p.onScreenControlsEnabled = it })
+                flag("Buttons on the screen", "Turn this off when you play with a controller. Select and Start together are the PS button.", { p.onScreenControlsEnabled }, { p.onScreenControlsEnabled = it })
                 flag("Feel the on-screen buttons", null, { p.buttonHapticEnabled }, { p.buttonHapticEnabled = it })
                 flag("Controller rumble", null, { p.rumbleEnabled }, { p.rumbleEnabled = it })
                 flag("Motion controls", null, { p.motionEnabled }, { p.motionEnabled = it })

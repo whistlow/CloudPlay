@@ -13,21 +13,25 @@ extern "C" {
 #endif
 
 /**
- * State for the unified "PS button via chord" feature: holding OPTIONS + SHARE
- * together for hold_ms synthesizes a short BUTTON_PS pulse (and suppresses the
- * two source buttons while the chord is held, so the console doesn't act on
- * them). Implemented once here so every client (Qt, Android, iOS) gets an
- * identical PS-button path — including iOS, where the physical PS/Home button
- * is reserved by the OS and never delivered to apps.
+ * State for the "PS button via chord" feature: OPTIONS + SHARE together are the PS
+ * button, for as long as they are held, so a tap and a long press both work. Meant for
+ * handhelds and controllers without one, and for iOS, which keeps the PS button to itself.
+ *
+ * Fingers never land on two buttons at the same moment. So that the console does not get a
+ * stray OPTIONS or SHARE first, either one alone is held back for CHIAKI_PS_CHORD_WAIT_MS.
  */
 typedef struct chiaki_ps_chord_t
 {
 	bool enabled;
-	uint32_t hold_ms;         // chord hold time before the PS pulse fires
+	uint32_t hold_ms;         // after this long, fired is set, for clients that show a menu then
 	uint64_t chord_start_ms;  // 0 = chord not currently held
-	uint64_t pulse_until_ms;  // synthesized PS press active until this time
-	bool fired;               // latched: fire at most once per hold
+	uint64_t pulse_until_ms;  // PS is pressed at least until this time
+	bool fired;               // at most once per hold
 	bool releasing;           // in the staggered-release tail (one button still down)
+	uint32_t single;          // OPTIONS or SHARE, pressed alone
+	uint64_t single_start_ms;
+	uint32_t tap;             // a held back press that ended before it was passed on
+	uint64_t tap_until_ms;
 } ChiakiPsChord;
 
 typedef struct chiaki_feedback_sender_t
@@ -78,6 +82,10 @@ CHIAKI_EXPORT void chiaki_feedback_sender_set_ps_chord_fired_cb(ChiakiFeedbackSe
  * for CHIAKI_PS_CHORD_PULSE_MS once the hold threshold is crossed.
  */
 #define CHIAKI_PS_CHORD_PULSE_MS 150
+#define CHIAKI_PS_CHORD_WAIT_MS 80
+#define CHIAKI_PS_CHORD_TAP_MS 60
+/** Whether the result changes by itself soon, without new input. */
+CHIAKI_EXPORT bool chiaki_ps_chord_busy(const ChiakiPsChord *chord);
 CHIAKI_EXPORT void chiaki_ps_chord_apply(ChiakiPsChord *chord, ChiakiControllerState *state, uint64_t now_ms);
 
 #ifdef __cplusplus

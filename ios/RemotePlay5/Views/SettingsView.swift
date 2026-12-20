@@ -18,12 +18,12 @@ struct SettingsView: View {
                 Toggle("Buttons on the screen", isOn: $model.prefs.onScreenControlsEnabled)
                 Toggle("Feel the on-screen buttons", isOn: $model.prefs.touchHapticsEnabled)
             } footer: { Text("Turn the buttons off when you play with a controller.") }
-            Section("Controller") {
+            Section {
                 Toggle("Rumble", isOn: $model.prefs.rumbleEnabled)
                 Toggle("DualSense trigger effects", isOn: $model.prefs.adaptiveTriggersEnabled)
                 Toggle("Motion controls", isOn: $model.prefs.motionEnabled)
                 Toggle("Swap ✕ and ○", isOn: $model.prefs.swapCrossMoon)
-            }
+            } header: { Text("Controller") } footer: { Text("Create and Options together (Select and Start on other controllers) are the PS button.") }
             Section {
                 NavigationLink("About", value: AppModel.Screen.about)
                 if model.console != nil { Button("Forget this PS5", role: .destructive) { forget = true } }

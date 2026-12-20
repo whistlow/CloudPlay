@@ -9,6 +9,7 @@
 #define FEEDBACK_HISTORY_BUFFER_SIZE 0x10
 
 static void *feedback_sender_thread_func(void *user);
+static void ps_chord_reset(ChiakiPsChord *chord);
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_feedback_sender_init(ChiakiFeedbackSender *feedback_sender, ChiakiTakion *takion)
 {
@@ -21,10 +22,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_feedback_sender_init(ChiakiFeedbackSender *
 
 	feedback_sender->ps_chord.enabled = false; // seeded from the session on stream start; opt-in only
 	feedback_sender->ps_chord.hold_ms = 2000;
-	feedback_sender->ps_chord.chord_start_ms = 0;
-	feedback_sender->ps_chord.pulse_until_ms = 0;
-	feedback_sender->ps_chord.fired = false;
-	feedback_sender->ps_chord.releasing = false;
+	ps_chord_reset(&feedback_sender->ps_chord);
 	feedback_sender->ps_chord_fired_cb = NULL;
 	feedback_sender->ps_chord_fired_user = NULL;
 
@@ -101,10 +99,7 @@ CHIAKI_EXPORT void chiaki_feedback_sender_set_ps_chord(ChiakiFeedbackSender *fee
 	feedback_sender->ps_chord.enabled = enabled;
 	if(hold_ms)
 		feedback_sender->ps_chord.hold_ms = hold_ms;
-	feedback_sender->ps_chord.chord_start_ms = 0;
-	feedback_sender->ps_chord.pulse_until_ms = 0;
-	feedback_sender->ps_chord.fired = false;
-	feedback_sender->ps_chord.releasing = false;
+	ps_chord_reset(&feedback_sender->ps_chord);
 	chiaki_mutex_unlock(&feedback_sender->state_mutex);
 	chiaki_cond_signal(&feedback_sender->state_cond);
 }
@@ -118,69 +113,89 @@ CHIAKI_EXPORT void chiaki_feedback_sender_set_ps_chord_fired_cb(ChiakiFeedbackSe
 	chiaki_mutex_unlock(&feedback_sender->state_mutex);
 }
 
+static void ps_chord_reset(ChiakiPsChord *chord)
+{
+	chord->chord_start_ms = 0;
+	chord->pulse_until_ms = 0;
+	chord->fired = false;
+	chord->releasing = false;
+	chord->single = 0;
+	chord->single_start_ms = 0;
+	chord->tap = 0;
+	chord->tap_until_ms = 0;
+}
+
+CHIAKI_EXPORT bool chiaki_ps_chord_busy(const ChiakiPsChord *chord)
+{
+	return chord->enabled && (chord->chord_start_ms || chord->pulse_until_ms || chord->single || chord->tap);
+}
+
 CHIAKI_EXPORT void chiaki_ps_chord_apply(ChiakiPsChord *chord, ChiakiControllerState *state, uint64_t now_ms)
 {
 	if(!chord->enabled)
 		return;
 	const uint32_t both = CHIAKI_CONTROLLER_BUTTON_OPTIONS | CHIAKI_CONTROLLER_BUTTON_SHARE;
-	bool held = (state->buttons & both) == both;
-	if(held)
+	const uint32_t down = state->buttons & both;
+	state->buttons &= ~both;
+	bool ps = false;
+	if(down == both)
 	{
-		// Suppress the two source buttons while BOTH are held, so the console
-		// doesn't act on them during the hold (notably SHARE-hold opens the PS5
-		// capture menu). The staggered *release* tail is handled in the branch
-		// below. The staggered *press* entry is not: if the user presses them
-		// clearly one-then-the-other, the first is a normal press until the second
-		// joins, so a brief OPTIONS/SHARE tap can still reach the console. We
-		// deliberately do NOT defer single presses to close that -- it would add
-		// latency to every OPTIONS/SHARE press for a cosmetic edge; pressing the
-		// two together (the natural chord motion) avoids it.
-		state->buttons &= ~both;
-		if(chord->chord_start_ms == 0 || chord->releasing)
+		chord->single = 0;
+		chord->tap = 0;
+		if(!chord->chord_start_ms || chord->releasing)
 		{
-			// Fresh chord, or a re-press while the previous chord's staggered release
-			// was still in flight: either way the hold timer starts NOW. Reusing the
-			// old chord_start_ms after an aborted hold would fire the PS pulse
-			// instantly instead of after a full fresh hold. `fired` stays latched
-			// until a complete release, so a fired chord can't double-fire here.
 			chord->chord_start_ms = now_ms;
 			chord->releasing = false;
-		}
-		else if(!chord->fired && now_ms - chord->chord_start_ms >= chord->hold_ms)
-		{
-			chord->fired = true; // latch: at most one PS pulse per hold
 			chord->pulse_until_ms = now_ms + CHIAKI_PS_CHORD_PULSE_MS;
 		}
+		else if(!chord->fired && now_ms - chord->chord_start_ms >= chord->hold_ms)
+			chord->fired = true;
+		ps = true;
 	}
-	else if(chord->chord_start_ms != 0 && (state->buttons & both))
-	{
-		// Both buttons were down together (chord engaged -- whether or not it
-		// reached the PS threshold) and now exactly one is still held mid-release.
-		// Keep consuming it until BOTH are up. Releases are practically never on
-		// the same frame, so without this the button let go of last lands as a
-		// real press: SHARE opening the capture gallery on top of the PS home
-		// overlay the chord just summoned, or a stray OPTIONS/SHARE if the user
-		// aborts the hold before it fires. fired stays latched so a fresh press of
-		// both is required before it can fire again; `releasing` makes a re-press
-		// during this tail restart the hold timer instead of reusing the stale one.
-		state->buttons &= ~both;
-		chord->releasing = true;
-	}
+	else if(chord->chord_start_ms && down)
+		chord->releasing = true; // the one let go of last is not a press of its own
 	else
 	{
 		chord->chord_start_ms = 0;
 		chord->fired = false;
 		chord->releasing = false;
+		if(chord->single && chord->single != down)
+		{
+			// Let go before it was passed on: it still counts.
+			if(now_ms - chord->single_start_ms < CHIAKI_PS_CHORD_WAIT_MS)
+			{
+				chord->tap = chord->single;
+				chord->tap_until_ms = now_ms + CHIAKI_PS_CHORD_TAP_MS;
+			}
+			chord->single = 0;
+		}
+		if(down)
+		{
+			if(!chord->single)
+			{
+				chord->single = down;
+				chord->single_start_ms = now_ms;
+			}
+			if(now_ms - chord->single_start_ms >= CHIAKI_PS_CHORD_WAIT_MS)
+				state->buttons |= down;
+		}
 	}
-	// The pulse outlives an early chord release so a started press always
-	// completes with a clean press/release edge pair on the history channel.
+	if(chord->tap)
+	{
+		if(now_ms < chord->tap_until_ms)
+			state->buttons |= chord->tap;
+		else
+			chord->tap = 0;
+	}
 	if(chord->pulse_until_ms)
 	{
 		if(now_ms < chord->pulse_until_ms)
-			state->buttons |= CHIAKI_CONTROLLER_BUTTON_PS;
+			ps = true;
 		else
 			chord->pulse_until_ms = 0;
 	}
+	if(ps)
+		state->buttons |= CHIAKI_CONTROLLER_BUTTON_PS;
 }
 
 static bool controller_state_equals_for_feedback_state(ChiakiControllerState *a, ChiakiControllerState *b)
@@ -374,6 +389,7 @@ static void *feedback_sender_thread_func(void *user)
 		bool chord_fired_before = feedback_sender->ps_chord.fired;
 		chiaki_ps_chord_apply(&feedback_sender->ps_chord, &feedback_sender->controller_state,
 			chiaki_time_now_monotonic_ms());
+		next_timeout = chiaki_ps_chord_busy(&feedback_sender->ps_chord) ? 16 : FEEDBACK_STATE_TIMEOUT_MAX_MS;
 		bool chord_just_fired = !chord_fired_before && feedback_sender->ps_chord.fired;
 
 		// State packet: as upstream — re-send on every timeout (keepalive), and on
